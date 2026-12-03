@@ -23,7 +23,7 @@
       </div>
       <div class="product-info">
         <div class="product-name">{{ prod.name }}</div>
-        <div class="product-price">₹{{ prod.price }}</div>
+        <div class="product-price">${{ prod.price }}</div>
         <div class="inventory-badge">
           <span class="inventory">Stock: {{ prod.stock }} units</span>
         </div>
@@ -49,7 +49,7 @@
           <tr>
             <td class="fw-bold" style="color: #4f46e5;">#ORD-9921</td>
             <td class="fw-semibold">John Doe</td>
-            <td class="fw-bold text-dark">₹1,450.00</td>
+            <td class="fw-bold text-dark">$1,450.00</td>
             <td>
               <span class="badge-status delivered">
                 <i class="bi bi-circle-fill" style="font-size: 0.35rem;"></i> Delivered
@@ -60,7 +60,7 @@
           <tr>
             <td class="fw-bold" style="color: #4f46e5;">#ORD-9920</td>
             <td class="fw-semibold">Alice Smith</td>
-            <td class="fw-bold text-dark">₹2,100.00</td>
+            <td class="fw-bold text-dark">$2,100.00</td>
             <td>
               <span class="badge-status pending">
                 <i class="bi bi-circle-fill" style="font-size: 0.35rem;"></i> Pending

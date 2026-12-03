@@ -531,7 +531,7 @@
             <div class="premium-item-details">
               <div class="premium-item-title">{{ product.name }}</div>
               <div class="premium-item-subtitle">
-                <span style="font-weight: 700; color: #059669;">₹{{ product.price }}</span>
+                <span style="font-weight: 700; color: #059669;">${{ product.price }}</span>
                 <span style="color: #cbd5e1;">•</span>
                 <span class="stock-dot" [class.in-stock]="product.stock > 0" [class.out-of-stock]="product.stock <= 0"
                   style="display: inline-block; vertical-align: middle;"></span>

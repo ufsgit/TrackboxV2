@@ -314,7 +314,7 @@ export class InboxComponent implements OnInit, OnDestroy {
   sendProduct(product: any) {
     if (!this.selectedConvo) return;
 
-    const content = `🛍️ *${product.name}*\n\n${product.description || ''}\n\n💰 Price: ₹${product.price}\n📦 SKU: ${product.sku || 'N/A'}\n✅ In Stock: ${product.stock > 0 ? 'Yes' : 'Out of Stock'}`;
+    const content = `🛍️ *${product.name}*\n\n${product.description || ''}\n\n💰 Price: $${product.price}\n📦 SKU: ${product.sku || 'N/A'}\n✅ In Stock: ${product.stock > 0 ? 'Yes' : 'Out of Stock'}`;
 
     this.api.post(`/conversations/${this.selectedConvo.id}/messages`, { content }).subscribe({
       next: (res: any) => {

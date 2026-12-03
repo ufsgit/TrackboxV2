@@ -38,7 +38,7 @@
       <tbody>
         <tr *ngFor="let course of courses">
           <td class="fw-medium text-dark">{{ course.name }}</td>
-          <td class="fw-semibold text-primary">{{ course.amount | currency:'INR':'symbol':'1.0-0' }}</td>
+          <td class="fw-semibold text-primary">{{ course.amount | currency:'USD':'symbol':'1.0-0' }}</td>
           <td><span class="badge bg-light text-dark border">{{ course.duration || '-' }}</span></td>
           <td class="text-truncate text-muted" style="max-width: 250px;" title="{{ course.description }}">
             {{ course.description || '-' }}
@@ -77,7 +77,7 @@
         <div class="col-md-6 mb-3 mb-md-0">
           <label class="form-label text-muted fs-sm fw-medium">Amount <span class="text-danger">*</span></label>
           <div class="input-group">
-            <span class="input-group-text bg-light border-0 text-muted">₹</span>
+            <span class="input-group-text bg-light border-0 text-muted">$</span>
             <input type="number" class="form-control form-control-lg bg-light border-0" [(ngModel)]="newCourse.amount" placeholder="5000">
           </div>
         </div>

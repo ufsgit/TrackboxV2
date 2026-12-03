@@ -3906,7 +3906,7 @@ const getMonthlyReceiptAnalysis = async (req, res) => {
 
       if (totalAmount > maxAmount) {
         maxAmount = totalAmount;
-        bestAmountMonth = totalAmount > 0 ? `${monthName} (₹${totalAmount.toLocaleString('en-IN')})` : '—';
+        bestAmountMonth = totalAmount > 0 ? `${monthName} ($${totalAmount.toLocaleString('en-IN')})` : '—';
       }
 
       monthlyData.push({

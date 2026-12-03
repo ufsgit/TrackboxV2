@@ -95,7 +95,7 @@ const sendOrderConfirmation = async (req, res) => {
     const order = rows[0];
     const result = await WhatsappService.sendTextMessage(
       order.phone,
-      `Hi ${order.cname}! Your order #${order.id} is confirmed. Total: ₹${order.total}. Thank you!`,
+      `Hi ${order.cname}! Your order #${order.id} is confirmed. Total: $${order.total}. Thank you!`,
       req.user.businessId
     );
     res.json({ success: result.success, data: result.data, message: result.message || 'Confirmation sent' });

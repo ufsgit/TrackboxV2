@@ -300,7 +300,7 @@ export class ReceiptReportComponent implements OnInit {
     datasets: [
       {
         type: 'line',
-        label: 'Total Collections (₹)',
+        label: 'Total Collections ($)',
         data: [],
         borderColor: '#10b981',
         backgroundColor: 'rgba(16, 185, 129, 0.18)',
@@ -387,7 +387,7 @@ export class ReceiptReportComponent implements OnInit {
           label: (context) => {
             const label = context.dataset.label || '';
             const val = context.parsed.y ?? 0;
-            return ` ${label}: ₹${Number(val).toLocaleString('en-IN')}`;
+            return ` ${label}: $${Number(val).toLocaleString('en-IN')}`;
           }
         }
       }
@@ -401,7 +401,7 @@ export class ReceiptReportComponent implements OnInit {
         ticks: {
           color: '#64748b',
           font: { size: 11 },
-          callback: (val) => '₹' + Number(val).toLocaleString('en-IN')
+          callback: (val) => '$' + Number(val).toLocaleString('en-IN')
         }
       },
       x: {
@@ -440,7 +440,7 @@ export class ReceiptReportComponent implements OnInit {
       },
       {
         type: 'line',
-        label: 'Total Collections (₹)',
+        label: 'Total Collections ($)',
         data: [],
         borderColor: '#10b981',
         backgroundColor: 'rgba(16, 185, 129, 0.22)',
@@ -492,8 +492,8 @@ export class ReceiptReportComponent implements OnInit {
           label: (context) => {
             const label = context.dataset.label || '';
             const val = context.parsed.y ?? 0;
-            if (label.includes('₹') || label.includes('Collection')) {
-              return ` ${label}: ₹${Number(val).toLocaleString('en-IN')}`;
+            if (label.includes('$') || label.includes('Collection')) {
+              return ` ${label}: $${Number(val).toLocaleString('en-IN')}`;
             }
             return ` ${label}: ${val} receipts`;
           }
@@ -520,7 +520,7 @@ export class ReceiptReportComponent implements OnInit {
         beginAtZero: true,
         title: {
           display: true,
-          text: 'Total Collection (₹)',
+          text: 'Total Collection ($)',
           color: '#10b981',
           font: { family: 'Inter', size: 11, weight: 700 }
         },
@@ -528,7 +528,7 @@ export class ReceiptReportComponent implements OnInit {
         ticks: {
           color: '#10b981',
           font: { size: 11, weight: 600 },
-          callback: (val) => '₹' + Number(val).toLocaleString('en-IN')
+          callback: (val) => '$' + Number(val).toLocaleString('en-IN')
         }
       },
       x: {
@@ -566,7 +566,7 @@ export class ReceiptReportComponent implements OnInit {
     datasets: [{
       type: 'line',
       data: [],
-      label: 'Collections (₹)',
+      label: 'Collections ($)',
       borderColor: '#10b981',
       backgroundColor: 'rgba(16, 185, 129, 0.2)',
       pointBackgroundColor: '#10b981',
@@ -605,8 +605,8 @@ export class ReceiptReportComponent implements OnInit {
           label: (context) => {
             const label = context.dataset.label || '';
             const val = context.parsed.y ?? 0;
-            if (label.includes('₹') || label.includes('Collection')) {
-              return ` ${label}: ₹${Number(val).toLocaleString('en-IN')}`;
+            if (label.includes('$') || label.includes('Collection')) {
+              return ` ${label}: $${Number(val).toLocaleString('en-IN')}`;
             }
             return ` ${label}: ${val} receipts`;
           }
@@ -886,7 +886,7 @@ export class ReceiptReportComponent implements OnInit {
       datasets: [
         {
           type: 'line',
-          label: 'Total Collections (₹)',
+          label: 'Total Collections ($)',
           data: [...totalAmounts],
           borderColor: '#10b981',
           backgroundColor: 'rgba(16, 185, 129, 0.18)',
@@ -957,7 +957,7 @@ export class ReceiptReportComponent implements OnInit {
         },
         {
           type: 'line',
-          label: 'Total Collections (₹)',
+          label: 'Total Collections ($)',
           data: [...totalAmounts],
           borderColor: '#10b981',
           backgroundColor: 'rgba(16, 185, 129, 0.22)',
@@ -1005,7 +1005,7 @@ export class ReceiptReportComponent implements OnInit {
         datasets: [{
           type: 'line',
           data: [...amounts],
-          label: 'Collections (₹)',
+          label: 'Collections ($)',
           borderColor: '#10b981',
           backgroundColor: 'rgba(16, 185, 129, 0.2)',
           pointBackgroundColor: '#10b981',
@@ -1018,7 +1018,7 @@ export class ReceiptReportComponent implements OnInit {
       };
     } else {
       this.dailyReceiptsChartData = { labels: ['No Data'], datasets: [{ type: 'line', data: [0], label: 'Receipts Count' }] };
-      this.dailyCollectionsChartData = { labels: ['No Data'], datasets: [{ type: 'line', data: [0], label: 'Collections (₹)' }] };
+      this.dailyCollectionsChartData = { labels: ['No Data'], datasets: [{ type: 'line', data: [0], label: 'Collections ($)' }] };
     }
   }
 
@@ -1256,7 +1256,7 @@ export class ReceiptReportComponent implements OnInit {
   exportToCsv() {
     if (!this.receipts || this.receipts.length === 0) return;
 
-    const headers = ['Receipt ID', 'Date', 'Applicant Name', 'Phone', 'Email', 'Receipt Type', 'Amount (INR)', 'Created By', 'Created At', 'Notes'];
+    const headers = ['Receipt ID', 'Date', 'Applicant Name', 'Phone', 'Email', 'Receipt Type', 'Amount (USD)', 'Created By', 'Created At', 'Notes'];
     const rows = this.receipts.map(r => [
       `"${r.receipt_id}"`,
       `"${r.receipt_date ? new Date(r.receipt_date).toLocaleDateString() : ''}"`,
@@ -1282,7 +1282,7 @@ export class ReceiptReportComponent implements OnInit {
 
   formatCurrency(val: number | string): string {
     const num = Number(val || 0);
-    return '₹' + num.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+    return '$' + num.toLocaleString('en-IN', { maximumFractionDigits: 0 });
   }
 
   getInitials(name: string): string {

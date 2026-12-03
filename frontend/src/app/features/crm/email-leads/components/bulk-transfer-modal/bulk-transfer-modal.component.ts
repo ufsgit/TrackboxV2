@@ -19,6 +19,8 @@ export class BulkTransferModalComponent implements OnInit, OnChanges {
   @Input() totalLeads = 0;
   @Input() searchQuery = '';
   @Input() activeStatus = '';
+  @Input() activeChannel = '';
+  @Input() activeEnquiryFor = '';
 
   @Output() close = new EventEmitter<void>();
   @Output() transferCompleted = new EventEmitter<void>();
@@ -350,6 +352,12 @@ export class BulkTransferModalComponent implements OnInit, OnChanges {
       }
       if (this.activeStatus) {
         queryParams.status = this.activeStatus;
+      }
+      if (this.activeChannel) {
+        queryParams.channel = this.activeChannel;
+      }
+      if (this.activeEnquiryFor) {
+        queryParams.enquiry_for = this.activeEnquiryFor;
       }
 
       this.api.get('/contacts', queryParams).subscribe({

@@ -1,6 +1,7 @@
-import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, OnChanges, SimpleChanges } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, OnChanges, SimpleChanges, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ApiService } from '../../../../../core/services/api.service';
 import Swal from 'sweetalert2';
 
@@ -18,6 +19,8 @@ export class SendEmailModalComponent implements OnInit, OnDestroy, OnChanges {
   @Input() totalLeads = 0;
   @Input() searchQuery = '';
   @Input() activeStatus = '';
+  @Input() activeChannel = '';
+  @Input() activeEnquiryFor = '';
 
   @Output() close = new EventEmitter<void>();
   @Output() emailSent = new EventEmitter<void>();
@@ -73,8 +76,17 @@ Trackbox CRM Team`;
   selectedTemplateId: string | null = null;
   attachments: Array<{ name: string; content: string; size: number; type: string }> = [];
   private bulkEmailRefreshTimer: any = null;
+  private savedSelectionRange: Range | null = null;
+  selectedFontName = '';
+  selectedFontSize = '3';
+  selectedTextColor = '#1e293b';
 
-  constructor(private api: ApiService) {}
+  @ViewChild('messageEditor') messageEditorRef?: ElementRef<HTMLDivElement>;
+
+  constructor(
+    private api: ApiService,
+    private sanitizer: DomSanitizer
+  ) {}
 
   ngOnInit(): void {
     this.loadEmailTemplates();
@@ -104,6 +116,7 @@ Trackbox CRM Team`;
     this.selectedTemplateId = null;
     this.loadEmailTemplates();
     this.fetchBulkEmailPreview();
+    this.syncEditorFromModel();
   }
 
   loadEmailTemplates(): void {
@@ -129,6 +142,7 @@ Trackbox CRM Team`;
       }
       if (found.body) {
         this.bulkEmailBody = found.body;
+        this.syncEditorFromModel();
       }
     }
   }
@@ -185,7 +199,118 @@ Trackbox CRM Team`;
       .replace(/\{\{name\}\}/gi, name);
   }
 
+  getLivePreviewBodyHtml(): SafeHtml {
+    if (!this.bulkEmailBody || this.getPlainTextLength() === 0) {
+      return this.sanitizer.bypassSecurityTrustHtml('<span style="color:#94a3b8;">Type your message to see the live preview...</span>');
+    }
+    const name = this.getLivePreviewRecipientName();
+    const firstName = name.split(' ')[0] || name;
+    const personalized = this.toEditorHtml(this.bulkEmailBody)
+      .replace(/\{\{first_name\}\}/gi, firstName)
+      .replace(/\{\{name\}\}/gi, name);
+    return this.sanitizer.bypassSecurityTrustHtml(personalized);
+  }
+
+  private toEditorHtml(raw: string): string {
+    if (!raw) return '';
+    if (/<[a-z][\s\S]*>/i.test(raw)) {
+      return raw;
+    }
+    return raw
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/\n/g, '<br>');
+  }
+
+  syncEditorFromModel(): void {
+    setTimeout(() => {
+      if (this.messageEditorRef?.nativeElement) {
+        this.messageEditorRef.nativeElement.innerHTML = this.toEditorHtml(this.bulkEmailBody);
+      }
+    }, 0);
+  }
+
+  onEditorInput(): void {
+    if (this.messageEditorRef?.nativeElement) {
+      this.bulkEmailBody = this.messageEditorRef.nativeElement.innerHTML;
+    }
+  }
+
+  saveSelection(): void {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && this.messageEditorRef?.nativeElement) {
+      const range = sel.getRangeAt(0);
+      if (this.messageEditorRef.nativeElement.contains(range.commonAncestorContainer)) {
+        this.savedSelectionRange = range.cloneRange();
+      }
+    }
+  }
+
+  private restoreSelection(): void {
+    if (!this.savedSelectionRange) return;
+    const sel = window.getSelection();
+    if (sel) {
+      sel.removeAllRanges();
+      sel.addRange(this.savedSelectionRange);
+    }
+  }
+
+  execFormat(command: string, value?: string): void {
+    const editor = this.messageEditorRef?.nativeElement;
+    if (!editor) return;
+    editor.focus();
+    this.restoreSelection();
+    document.execCommand(command, false, value);
+    this.saveSelection();
+    this.onEditorInput();
+  }
+
+  onFontFamilyChange(font: string): void {
+    this.selectedFontName = font;
+    if (font) {
+      this.execFormat('fontName', font);
+    }
+  }
+
+  onFontSizeChange(size: string): void {
+    this.selectedFontSize = size;
+    if (size) {
+      this.execFormat('fontSize', size);
+    }
+  }
+
+  onTextColorChange(color: string): void {
+    this.selectedTextColor = color;
+    this.execFormat('foreColor', color);
+  }
+
+  isFormatActive(command: string): boolean {
+    try {
+      return document.queryCommandState(command);
+    } catch {
+      return false;
+    }
+  }
+
+  getPlainTextLength(): number {
+    if (!this.bulkEmailBody) return 0;
+    return this.bulkEmailBody
+      .replace(/<[^>]*>/g, '')
+      .replace(/&nbsp;/gi, ' ')
+      .trim().length;
+  }
+
   insertVariableTag(tag: string): void {
+    const editor = this.messageEditorRef?.nativeElement;
+    if (editor) {
+      editor.focus();
+      this.restoreSelection();
+      document.execCommand('insertText', false, tag);
+      this.saveSelection();
+      this.onEditorInput();
+      return;
+    }
     if (!this.bulkEmailBody) {
       this.bulkEmailBody = tag;
     } else {
@@ -290,7 +415,9 @@ Trackbox CRM Team`;
     this.bulkEmailLoadingPreview = true;
     const filterPayload: any = {
       search: this.searchQuery ? this.searchQuery.trim() : null,
-      status: this.activeStatus || null
+      status: this.activeStatus || null,
+      channel: this.activeChannel || null,
+      enquiry_for: this.activeEnquiryFor || null
     };
 
     // If specific IDs are selected AND not in "Select all across pages" mode, send selected_contact_ids
@@ -322,7 +449,7 @@ Trackbox CRM Team`;
       Swal.fire('Subject Required', 'Please enter an email subject line before sending.', 'warning');
       return;
     }
-    if (!this.bulkEmailBody.trim()) {
+    if (this.getPlainTextLength() === 0) {
       Swal.fire('Message Required', 'Please enter your email message body before sending.', 'warning');
       return;
     }
@@ -367,6 +494,8 @@ Trackbox CRM Team`;
         const sendPayload: any = {
           search: this.searchQuery ? this.searchQuery.trim() : null,
           status: this.activeStatus || null,
+          channel: this.activeChannel || null,
+          enquiry_for: this.activeEnquiryFor || null,
           subject: this.bulkEmailSubject.trim(),
           body: this.bulkEmailBody.trim(),
           template_id: this.selectedTemplateId || null,

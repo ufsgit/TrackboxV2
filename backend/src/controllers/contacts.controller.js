@@ -1843,7 +1843,7 @@ const processBulkImportContacts = async (conn, req, res, leads, statusAndAssignm
     [userRows],
     [statusRows]
   ] = await Promise.all([
-    conn.query('SELECT id, name FROM enquiry_fors WHERE business_id = ?', [bizId]),
+    conn.query('SELECT id, name, is_mail FROM enquiry_fors WHERE business_id = ?', [bizId]),
     conn.query('SELECT id, name FROM branches'),
     conn.query('SELECT id, branch_id, name FROM departments'),
     conn.query('SELECT id, name, branch_id, department_id FROM users WHERE business_id = ?', [bizId]),
@@ -1938,7 +1938,17 @@ const processBulkImportContacts = async (conn, req, res, leads, statusAndAssignm
     const tags = getCol(row, ['Tags', 'Tag', 'Labels', 'Category', 'Course', 'Program']);
     const address = getCol(row, ['Address', 'Location', 'City', 'Place', 'Area']) || null;
 
-    if (!name && !phone) {
+    // Resolve Enquiry Form FIRST so we know whether mail-only mode (relaxed validations) applies
+    const rowEnquiry = getCol(row, ['Inquiry Form', 'Inquiry Form Name', 'Enquiry Form', 'Enquiry Form Name', 'Inquiry For', 'Enquiry For', 'Inquiry', 'Enquiry', 'Course', 'Program']);
+    let efObj = globalEnquiryForObj;
+    if (rowEnquiry && enquiryMap.has(rowEnquiry.toLowerCase().trim())) {
+      efObj = enquiryMap.get(rowEnquiry.toLowerCase().trim());
+    }
+    const enquiryForId = efObj ? efObj.id : null;
+    const enquiryForName = efObj ? efObj.name : (rowEnquiry || null);
+    const isMailMode = Boolean(efObj && (efObj.is_mail == 1 || efObj.is_mail === true));
+
+    if (isMailMode ? (!name && !phone && !email) : (!name && !phone)) {
       skipped++;
       skipTracker.record('empty_row');
       continue;
@@ -1957,39 +1967,47 @@ const processBulkImportContacts = async (conn, req, res, leads, statusAndAssignm
       }
     }
 
-    if (!phone) {
-      skipped++;
-      skipTracker.record('phone_missing');
-      errors.push(`Row ${actualRowNumber}: Phone number missing`);
-      continue;
-    }
+    let last10 = null;
+    if (isMailMode) {
+      if (phone) {
+        const cleaned = String(phone).replace(/\D/g, '');
+        if (cleaned.length === 10) {
+          phone = '91' + cleaned;
+        } else if (cleaned.length > 0) {
+          phone = cleaned;
+        } else {
+          phone = null;
+        }
+        last10 = phone && phone.length >= 10 ? phone.slice(-10) : null;
+      } else {
+        phone = null;
+      }
+    } else {
+      if (!phone) {
+        skipped++;
+        skipTracker.record('phone_missing');
+        errors.push(`Row ${actualRowNumber}: Phone number missing`);
+        continue;
+      }
 
-    phone = phone.replace(/\D/g, '');
-    if (phone.length === 10) phone = '91' + phone;
-    if (phone.length !== 12) {
-      skipped++;
-      skipTracker.record('phone_invalid');
-      errors.push(`Skipped "${name || phone}": phone invalid (got ${phone.length} digits: ${phone})`);
-      continue;
-    }
+      phone = phone.replace(/\D/g, '');
+      if (phone.length === 10) phone = '91' + phone;
+      if (phone.length !== 12) {
+        skipped++;
+        skipTracker.record('phone_invalid');
+        errors.push(`Skipped "${name || phone}": phone invalid (got ${phone.length} digits: ${phone})`);
+        continue;
+      }
 
-    const last10 = phone.slice(-10);
-    if (seenPhoneLast10InFile.has(last10)) {
-      skipped++;
-      skipTracker.record('phone_duplicate_in_file');
-      errors.push(`Skipped "${name || phone}": duplicate phone in Excel file (${phone})`);
-      continue;
+      last10 = phone.slice(-10);
+      if (seenPhoneLast10InFile.has(last10)) {
+        skipped++;
+        skipTracker.record('phone_duplicate_in_file');
+        errors.push(`Skipped "${name || phone}": duplicate phone in Excel file (${phone})`);
+        continue;
+      }
+      seenPhoneLast10InFile.add(last10);
     }
-    seenPhoneLast10InFile.add(last10);
-
-    // Resolve Enquiry Form (Priority: Excel -> UI selection -> null)
-    const rowEnquiry = getCol(row, ['Inquiry Form', 'Inquiry Form Name', 'Enquiry Form', 'Enquiry Form Name', 'Inquiry For', 'Enquiry For', 'Inquiry', 'Enquiry', 'Course', 'Program']);
-    let efObj = globalEnquiryForObj;
-    if (rowEnquiry && enquiryMap.has(rowEnquiry.toLowerCase().trim())) {
-      efObj = enquiryMap.get(rowEnquiry.toLowerCase().trim());
-    }
-    const enquiryForId = efObj ? efObj.id : null;
-    const enquiryForName = efObj ? efObj.name : (rowEnquiry || null);
 
     // Resolve Source / Channel Preference (Priority: Excel -> UI selection -> 'whatsapp')
     const rowSource = getCol(row, ['Source', 'Lead Source', 'Channel', 'Channel Preference', 'Origin', 'Medium']);
@@ -2027,19 +2045,22 @@ const processBulkImportContacts = async (conn, req, res, leads, statusAndAssignm
     const assignedUserName = uObj ? uObj.name : byUserName;
 
     // Resolve Status (Priority: Excel -> UI selection -> null)
-    // If a new status is found that does not already exist in the system, skip that entire row during import
+    // If a new status is found that does not already exist in the system, skip that entire row during import (unless mail-only mode)
     const rowStatus = getCol(row, ['Status', 'Lead Status', 'Current Status', 'Stage']);
     let sObj = globalStatusObj;
     if (rowStatus && String(rowStatus).trim()) {
       const cleanRowStatus = String(rowStatus).toLowerCase().trim();
       if (!statusMap.has(cleanRowStatus)) {
-        skipped++;
-        skipTracker.record('status_not_found');
-        errors.push(`Row ${actualRowNumber}: Skipped "${name || phone}": status "${String(rowStatus).trim()}" does not exist in the system`);
-        continue;
+        if (!isMailMode) {
+          skipped++;
+          skipTracker.record('status_not_found');
+          errors.push(`Row ${actualRowNumber}: Skipped "${name || phone}": status "${String(rowStatus).trim()}" does not exist in the system`);
+          continue;
+        }
+      } else {
+        sObj = statusMap.get(cleanRowStatus);
       }
-      sObj = statusMap.get(cleanRowStatus);
-    } else if (defaultStatus && String(defaultStatus).trim() && !globalStatusObj) {
+    } else if (defaultStatus && String(defaultStatus).trim() && !globalStatusObj && !isMailMode) {
       skipped++;
       skipTracker.record('status_not_found');
       errors.push(`Row ${actualRowNumber}: Skipped "${name || phone}": status "${String(defaultStatus).trim()}" does not exist in the system`);
@@ -2088,6 +2109,7 @@ const processBulkImportContacts = async (conn, req, res, leads, statusAndAssignm
 
     candidateRows.push({
       actualRowNumber,
+      is_mail_mode: isMailMode,
       name: name || null,
       phone,
       country_code: '+91',
@@ -2127,10 +2149,10 @@ const processBulkImportContacts = async (conn, req, res, leads, statusAndAssignm
     });
   }
 
-  // 3. Batch duplicate check against database in one or chunked queries
+  // 3. Batch duplicate check against database in one or chunked queries (skipped for mail-only enquiry rows)
   const readyToInsertRows = [];
   if (candidateRows.length > 0) {
-    const candidateSuffixes = candidateRows.map(r => r.last10);
+    const candidateSuffixes = candidateRows.filter(r => !r.is_mail_mode && r.last10).map(r => r.last10);
     const chunkSize = 2000;
     const existingPhoneSuffixes = new Set();
     for (let i = 0; i < candidateSuffixes.length; i += chunkSize) {
@@ -2146,7 +2168,7 @@ const processBulkImportContacts = async (conn, req, res, leads, statusAndAssignm
     }
 
     for (const r of candidateRows) {
-      if (existingPhoneSuffixes.has(r.last10)) {
+      if (!r.is_mail_mode && r.last10 && existingPhoneSuffixes.has(r.last10)) {
         skipped++;
         skipTracker.record('phone_exists');
         errors.push(`Skipped "${r.name || r.phone}": phone ${r.phone} already exists`);
@@ -2410,7 +2432,7 @@ const importExcelContacts = async (req, res) => {
 const brevoService = require('../services/brevo.service');
 
 // Helper to build filtering WHERE clause matching getContacts
-const buildContactFilterWhere = (bizId, user, { channel, status, tag, search, agent, transferred_only }) => {
+const buildContactFilterWhere = (bizId, user, { channel, status, tag, search, agent, transferred_only, enquiry_for }) => {
   let where = 'WHERE c.business_id = ?';
   const params = [bizId];
 
@@ -2488,6 +2510,10 @@ const buildContactFilterWhere = (bizId, user, { channel, status, tag, search, ag
     where += ' AND JSON_CONTAINS(c.tags, ?)';
     params.push(JSON.stringify(tag));
   }
+  if (enquiry_for) {
+    where += ` AND (c.enquiry_for_id = ? OR EXISTS (SELECT 1 FROM enquiry_fors ef WHERE ef.id = c.enquiry_for_id AND LOWER(TRIM(ef.name)) = LOWER(TRIM(?))))`;
+    params.push(enquiry_for, enquiry_for);
+  }
 
   return { where, params };
 };
@@ -2500,8 +2526,8 @@ const buildContactFilterWhere = (bizId, user, { channel, status, tag, search, ag
 const previewBulkEmail = async (req, res) => {
   try {
     const bizId = req.user.businessId;
-    const { channel, status, tag, search, agent, transferred_only, selected_contact_ids } = req.body;
-    let { where, params } = buildContactFilterWhere(bizId, req.user, { channel, status, tag, search, agent, transferred_only });
+    const { channel, status, tag, search, agent, transferred_only, enquiry_for, selected_contact_ids } = req.body;
+    let { where, params } = buildContactFilterWhere(bizId, req.user, { channel, status, tag, search, agent, transferred_only, enquiry_for });
 
     if (Array.isArray(selected_contact_ids) && selected_contact_ids.length > 0) {
       where += ` AND c.id IN (${selected_contact_ids.map(() => '?').join(',')})`;
@@ -2572,7 +2598,7 @@ const previewBulkEmail = async (req, res) => {
 const sendBulkEmail = async (req, res) => {
   try {
     const bizId = req.user.businessId;
-    const { channel, status, tag, search, agent, transferred_only, selected_contact_ids, template_id, subject, body, attachments, attachment } = req.body;
+    const { channel, status, tag, search, agent, transferred_only, enquiry_for, selected_contact_ids, template_id, subject, body, attachments, attachment } = req.body;
 
     const rawAttachments = attachments || attachment || [];
     const validAttachments = Array.isArray(rawAttachments)
@@ -2595,11 +2621,12 @@ const sendBulkEmail = async (req, res) => {
     if (!subject || !subject.trim()) {
       return res.status(400).json({ success: false, message: 'Subject is required' });
     }
-    if (!body || !body.trim()) {
+    const plainBodyCheck = body ? String(body).replace(/<[^>]*>/g, '').replace(/&nbsp;/gi, ' ').trim() : '';
+    if (!plainBodyCheck) {
       return res.status(400).json({ success: false, message: 'Message body is required' });
     }
 
-    let { where, params } = buildContactFilterWhere(bizId, req.user, { channel, status, tag, search, agent, transferred_only });
+    let { where, params } = buildContactFilterWhere(bizId, req.user, { channel, status, tag, search, agent, transferred_only, enquiry_for });
 
     if (Array.isArray(selected_contact_ids) && selected_contact_ids.length > 0) {
       where += ` AND c.id IN (${selected_contact_ids.map(() => '?').join(',')})`;
@@ -2667,6 +2694,17 @@ const sendBulkEmail = async (req, res) => {
         .replace(/\{\{first_name\}\}/gi, firstName)
         .replace(/\{\{name\}\}/gi, recipient.name);
 
+      const isHtmlBody = /<[a-z][\s\S]*>/i.test(personalizedBody);
+      const htmlContent = isHtmlBody ? personalizedBody : personalizedBody.replace(/\n/g, '<br/>');
+      const textContent = isHtmlBody
+        ? personalizedBody
+            .replace(/<br\s*\/?>/gi, '\n')
+            .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
+            .replace(/<[^>]*>/g, '')
+            .replace(/&nbsp;/gi, ' ')
+            .trim()
+        : personalizedBody;
+
       let initialStatus = 'queued'; // Status is 'queued' until Brevo confirms delivery via webhook or polling
       let brevoMsgId = null;
       let failureReason = null;
@@ -2677,8 +2715,8 @@ const sendBulkEmail = async (req, res) => {
           toEmail: recipient.email,
           toName: recipient.name,
           subject: personalizedSubject,
-          htmlContent: personalizedBody.replace(/\n/g, '<br/>'),
-          textContent: personalizedBody,
+          htmlContent,
+          textContent,
           attachment: validAttachments.length > 0 ? validAttachments : undefined
         });
         // Normalize messageId by trimming angle brackets < >

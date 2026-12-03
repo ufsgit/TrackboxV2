@@ -101,7 +101,7 @@
       <div class="fields-grid">
         <!-- Status -->
         <div class="field-group">
-          <label class="field-label">Status <span class="req" *ngIf="!hasStatusInExcel()">*</span><small class="text-success ms-1" *ngIf="hasStatusInExcel()">(Excel column detected)</small></label>
+          <label class="field-label">Status <span class="req" *ngIf="!hasStatusInExcel() && !isMailOnlyEnquirySelected()">*</span><small class="text-success ms-1" *ngIf="hasStatusInExcel()">(Excel column detected)</small></label>
           <select class="field-select" [(ngModel)]="newContact.status">
             <option value="">{{ hasStatusInExcel() ? '-- Use Excel Status (or pick fallback) --' : '-- Select Status --' }}</option>
             <ng-container *ngFor="let s of leadStatuses">
@@ -121,10 +121,10 @@
 
         <!-- Inquiry Form -->
         <div class="field-group">
-          <label class="field-label">Inquiry Form</label>
+          <label class="field-label">Inquiry Form <small class="text-primary ms-1" *ngIf="isMailOnlyEnquirySelected()">(Bulk Mail — validations off)</small></label>
           <select class="field-select" [(ngModel)]="newContact.enquiry_for_id">
             <option value="">-- Select Inquiry Form --</option>
-            <option *ngFor="let eq of enquiryFors" [value]="eq.id">{{ eq.name }}</option>
+            <option *ngFor="let eq of enquiryFors" [value]="eq.id">{{ eq.name }}{{ (eq.is_mail == 1 || eq.is_mail === true) ? ' (Bulk Mail)' : '' }}</option>
           </select>
         </div>
 
@@ -195,7 +195,7 @@
         </div>
         <div class="action-buttons">
           <a routerLink="/contacts" class="btn-cancel">Cancel</a>
-          <button class="btn-import" (click)="importLeads()" [disabled]="loading || !selectedFile || (!newContact.status && !hasStatusInExcel())">
+          <button class="btn-import" (click)="importLeads()" [disabled]="loading || !selectedFile || (!isMailOnlyEnquirySelected() && !newContact.status && !hasStatusInExcel())">
             <span *ngIf="!loading"><i class="bi bi-check2-circle me-1"></i>Import Leads</span>
             <span *ngIf="loading"><span class="spinner-border spinner-border-sm me-1"></span>Importing...</span>
           </button>

@@ -59,7 +59,7 @@
           <ng-container *ngIf="!loading">
             <span class="card-val">{{ getTabBadgeCount(tab) | number }}</span>
             <span class="card-sub-badge" *ngIf="tab.type === 'fees-paid' && summary.feesPaidAmount > 0">
-              ₹{{ summary.feesPaidAmount | number }}
+              ${{ summary.feesPaidAmount | number }}
             </span>
           </ng-container>
         </div>
@@ -301,7 +301,7 @@
               </span>
             </td>
             <td>
-              <span class="amount-badge">₹{{ it.amount | number:'1.2-2' }}</span>
+              <span class="amount-badge">${{ it.amount | number:'1.2-2' }}</span>
             </td>
             <td>
               <span class="date-primary">{{ it.receipt_date | date:'dd MMM yyyy' }}</span>

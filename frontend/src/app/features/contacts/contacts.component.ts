@@ -79,6 +79,10 @@ export class ContactsComponent implements OnInit {
   activeFollowupPreset: string = '';
   activeFollowupDate: string = '';
   customFollowupDate: string = '';
+  activeFollowupFrom: string = '';
+  activeFollowupTo: string = '';
+  customFollowupFrom: string = '';
+  customFollowupTo: string = '';
   followupDateLabel: string = '';
   allTags: string[] = [];
   transferredOnly: boolean = true;
@@ -1308,6 +1312,8 @@ export class ContactsComponent implements OnInit {
     if (this.activeReceiptTypeFilter) params.receipt_type = this.activeReceiptTypeFilter;
     if (this.activeFollowupPreset) params.followup_preset = this.activeFollowupPreset;
     if (this.activeFollowupDate) params.followup_date = this.activeFollowupDate;
+    if (this.activeFollowupFrom) params.followup_from = this.activeFollowupFrom;
+    if (this.activeFollowupTo) params.followup_to = this.activeFollowupTo;
     return params;
   }
 
@@ -3023,7 +3029,7 @@ export class ContactsComponent implements OnInit {
   }
 
   hasActiveFilters(): boolean {
-    return !!(this.searchQuery || this.activeChannel || this.activeStatus || this.activeAgent || this.activeTag || this.activeEnquiryFor || !this.transferredOnly || this.filterWithApplications || this.activeAppStatusFilter || this.activeFollowupPreset || this.activeFollowupDate);
+    return !!(this.searchQuery || this.activeChannel || this.activeStatus || this.activeAgent || this.activeTag || this.activeEnquiryFor || !this.transferredOnly || this.filterWithApplications || this.activeAppStatusFilter || this.activeFollowupPreset || this.activeFollowupDate || this.activeFollowupFrom || this.activeFollowupTo);
   }
 
   resetAllFilters() {
@@ -3038,6 +3044,10 @@ export class ContactsComponent implements OnInit {
     this.activeFollowupPreset = '';
     this.activeFollowupDate = '';
     this.customFollowupDate = '';
+    this.activeFollowupFrom = '';
+    this.activeFollowupTo = '';
+    this.customFollowupFrom = '';
+    this.customFollowupTo = '';
     this.followupDateLabel = '';
     this.transferredOnly = true;
     this.filterWithApplications = false;
@@ -3051,6 +3061,10 @@ export class ContactsComponent implements OnInit {
     this.activeFollowupPreset = preset;
     this.activeFollowupDate = '';
     this.customFollowupDate = '';
+    this.activeFollowupFrom = '';
+    this.activeFollowupTo = '';
+    this.customFollowupFrom = '';
+    this.customFollowupTo = '';
     this.followupDateLabel = label;
     this.isFollowupDateDropdownOpen = false;
     this.applyFilters();
@@ -3060,23 +3074,59 @@ export class ContactsComponent implements OnInit {
     if (this.customFollowupDate) {
       this.activeFollowupDate = this.customFollowupDate;
       this.activeFollowupPreset = '';
-      try {
-        const parts = this.customFollowupDate.split('-');
-        if (parts.length === 3) {
-          const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-          this.followupDateLabel = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-        } else {
-          this.followupDateLabel = this.customFollowupDate;
-        }
-      } catch (e) {
-        this.followupDateLabel = this.customFollowupDate;
-      }
+      this.activeFollowupFrom = '';
+      this.activeFollowupTo = '';
+      this.customFollowupFrom = '';
+      this.customFollowupTo = '';
+      this.followupDateLabel = this.formatShortDate(this.customFollowupDate);
     } else {
       this.activeFollowupDate = '';
       this.followupDateLabel = '';
     }
     this.isFollowupDateDropdownOpen = false;
     this.applyFilters();
+  }
+
+  applyFollowupDateRange() {
+    let from = this.customFollowupFrom;
+    let to = this.customFollowupTo;
+    if (!from && !to) {
+      this.clearFollowupDateFilter();
+      return;
+    }
+    if (from && to && from > to) {
+      [from, to] = [to, from];
+      this.customFollowupFrom = from;
+      this.customFollowupTo = to;
+    }
+    this.activeFollowupPreset = '';
+    this.activeFollowupDate = '';
+    this.customFollowupDate = '';
+    this.activeFollowupFrom = from;
+    this.activeFollowupTo = to;
+
+    if (from && to) {
+      this.followupDateLabel = `${this.formatShortDate(from)} - ${this.formatShortDate(to)}`;
+    } else if (from) {
+      this.followupDateLabel = `From ${this.formatShortDate(from)}`;
+    } else {
+      this.followupDateLabel = `Until ${this.formatShortDate(to)}`;
+    }
+    this.isFollowupDateDropdownOpen = false;
+    this.applyFilters();
+  }
+
+  private formatShortDate(dateStr: string): string {
+    try {
+      const parts = dateStr.split('-');
+      if (parts.length === 3) {
+        const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+      }
+      return dateStr;
+    } catch {
+      return dateStr;
+    }
   }
 
   clearFollowupDateFilter(event?: Event) {
@@ -3087,6 +3137,10 @@ export class ContactsComponent implements OnInit {
     this.activeFollowupPreset = '';
     this.activeFollowupDate = '';
     this.customFollowupDate = '';
+    this.activeFollowupFrom = '';
+    this.activeFollowupTo = '';
+    this.customFollowupFrom = '';
+    this.customFollowupTo = '';
     this.followupDateLabel = '';
     this.isFollowupDateDropdownOpen = false;
     this.applyFilters();

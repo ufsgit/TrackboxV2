@@ -68,7 +68,7 @@ import Swal from 'sweetalert2';
             </td>
             <td>
               <span style="font-weight: 600; color: #059669; font-size: 0.95rem;">
-                {{ (item.price || 0) | currency:'INR':'symbol':'1.0-2' }}
+                {{ (item.price || 0) | currency:'USD':'symbol':'1.0-2' }}
               </span>
             </td>
             <td>
@@ -130,7 +130,7 @@ import Swal from 'sweetalert2';
               <div>
                 <label style="display: block; font-weight: 500; font-size: 0.88rem; color: #334155; margin-bottom: 6px;">Price / Fee</label>
                 <div style="position: relative;">
-                  <span style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-weight: 600; color: #64748b;">₹</span>
+                  <span style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-weight: 600; color: #64748b;">$</span>
                   <input type="number" class="form-control" [(ngModel)]="currentItem.price" placeholder="12000" min="0" style="padding-left: 28px; height: 42px; border: 1px solid #cbd5e1; border-radius: 8px;">
                 </div>
               </div>

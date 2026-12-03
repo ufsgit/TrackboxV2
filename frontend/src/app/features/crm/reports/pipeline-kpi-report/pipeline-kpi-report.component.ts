@@ -396,7 +396,7 @@ export class PipelineKpiReportComponent implements OnInit, OnDestroy {
         'Phone': it.applicant_phone || 'N/A',
         'Email': it.applicant_email || 'N/A',
         'Receipt Type': it.receipt_type_name || 'Application Fees',
-        'Amount (INR)': it.amount || '0.00',
+        'Amount (USD)': it.amount || '0.00',
         'Payment Date': it.receipt_date ? new Date(it.receipt_date).toLocaleDateString() : 'N/A',
         'Recorded On': it.created_at ? new Date(it.created_at).toLocaleString() : 'N/A',
         'Received By': it.received_by_name || 'System',

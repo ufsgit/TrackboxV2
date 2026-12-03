@@ -79,6 +79,14 @@
     </div>
 
     <div class="filter-controls">
+      <select class="form-select filter-select" [(ngModel)]="activeChannel" (ngModelChange)="applyFilters()">
+        <option value="">All Sources</option>
+        <option *ngFor="let ch of channels" [value]="ch.name">{{ ch.name }}</option>
+      </select>
+      <select class="form-select filter-select" [(ngModel)]="activeEnquiryFor" (ngModelChange)="applyFilters()">
+        <option value="">All Enquiry For</option>
+        <option *ngFor="let ef of enquiryFors" [value]="ef.id">{{ ef.name }}</option>
+      </select>
       <select class="form-select filter-select" [(ngModel)]="activeStatus" (ngModelChange)="onStatusChange()">
         <option value="">All Statuses</option>
         <option *ngFor="let st of leadStatuses" [value]="st.name">{{ st.name }}</option>
@@ -246,6 +254,8 @@
   [totalLeads]="totalLeads"
   [searchQuery]="searchQuery"
   [activeStatus]="activeStatus"
+  [activeChannel]="activeChannel"
+  [activeEnquiryFor]="activeEnquiryFor"
   (close)="closeBulkEmailModal()"
   (emailSent)="onEmailSent()"
 ></app-send-email-modal>
@@ -258,6 +268,8 @@
   [totalLeads]="totalLeads"
   [searchQuery]="searchQuery"
   [activeStatus]="activeStatus"
+  [activeChannel]="activeChannel"
+  [activeEnquiryFor]="activeEnquiryFor"
   (close)="closeBulkTransferModal()"
   (transferCompleted)="onTransferCompleted()"
 ></app-bulk-transfer-modal>

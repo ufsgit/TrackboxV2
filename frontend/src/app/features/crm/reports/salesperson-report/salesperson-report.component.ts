@@ -17,10 +17,10 @@ export class SalespersonReportComponent implements AfterViewInit {
   kpi_winRate = 0;
 
   salespeople = [
-    { name: 'Sarah Jenkins',  leads: 120, won: 45, lost: 15, winRate: '37.5%', revenue: 350000, revenueStr: '₹350K', status: 'Top Performer' },
-    { name: 'Michael Wilson', leads: 105, won: 38, lost: 20, winRate: '36.1%', revenue: 280000, revenueStr: '₹280K', status: 'On Track' },
-    { name: 'Jane Doe',       leads: 95,  won: 25, lost: 30, winRate: '26.3%', revenue: 195000, revenueStr: '₹195K', status: 'Needs Improvement' },
-    { name: 'Robert Johnson', leads: 85,  won: 30, lost: 15, winRate: '35.2%', revenue: 185000, revenueStr: '₹185K', status: 'On Track' }
+    { name: 'Sarah Jenkins',  leads: 120, won: 45, lost: 15, winRate: '37.5%', revenue: 350000, revenueStr: '$350K', status: 'Top Performer' },
+    { name: 'Michael Wilson', leads: 105, won: 38, lost: 20, winRate: '36.1%', revenue: 280000, revenueStr: '$280K', status: 'On Track' },
+    { name: 'Jane Doe',       leads: 95,  won: 25, lost: 30, winRate: '26.3%', revenue: 195000, revenueStr: '$195K', status: 'Needs Improvement' },
+    { name: 'Robert Johnson', leads: 85,  won: 30, lost: 15, winRate: '35.2%', revenue: 185000, revenueStr: '$185K', status: 'On Track' }
   ];
 
   public chartOptions: ChartConfiguration['options'] = {
@@ -50,7 +50,7 @@ export class SalespersonReportComponent implements AfterViewInit {
       },
       y: {
         grid: { color: 'rgba(226,232,240,0.7)' },
-        ticks: { color: '#94a3b8', font: { size: 11 }, callback: (val) => '₹' + (+val / 1000) + 'K' },
+        ticks: { color: '#94a3b8', font: { size: 11 }, callback: (val) => '$' + (+val / 1000) + 'K' },
         beginAtZero: true
       }
     }

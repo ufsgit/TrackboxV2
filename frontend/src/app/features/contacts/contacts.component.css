@@ -4797,6 +4797,35 @@
   border-color: #cbd5e1;
 }
 
+.df-range-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.df-range-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.df-range-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.df-range-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #64748b;
+  margin: 0;
+}
+
+.df-range-apply-btn {
+  width: 100%;
+}
+
 /* ──────────────────────────────────────────────────────────────────────────
    STUDENT BASIC PROFILE (REDESIGNED)
    ────────────────────────────────────────────────────────────────────────── */

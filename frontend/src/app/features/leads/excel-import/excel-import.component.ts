@@ -76,6 +76,12 @@ export class ExcelImportComponent implements OnInit {
     return found ? (found.name || '') : '';
   }
 
+  isMailOnlyEnquirySelected(): boolean {
+    if (!this.newContact.enquiry_for_id) return false;
+    const found = this.enquiryFors.find(e => String(e.id) === String(this.newContact.enquiry_for_id));
+    return !!(found && (found.is_mail == 1 || found.is_mail === true));
+  }
+
   loadChannels() {
     this.settingsService.getChannels().subscribe({
       next: (res: any) => {
@@ -288,12 +294,14 @@ export class ExcelImportComponent implements OnInit {
       return;
     }
 
-    if (!this.newContact.status && !this.hasStatusInExcel()) {
+    const isMailOnly = this.isMailOnlyEnquirySelected();
+
+    if (!isMailOnly && !this.newContact.status && !this.hasStatusInExcel()) {
       Swal.fire('Error', 'Please select a default status, or ensure your Excel sheet has a Status column.', 'error');
       return;
     }
 
-    if (this.newContact.status && this.isTransferStatus(this.newContact.status)) {
+    if (!isMailOnly && this.newContact.status && this.isTransferStatus(this.newContact.status)) {
       if (!this.newContact.branch || !this.newContact.department || !this.newContact.assigned_employee || !this.newContact.remark) {
         Swal.fire('Error', 'Please fill in all mandatory transfer fields (Branch, Department, Employee, Remark).', 'error');
         return;
@@ -371,7 +379,7 @@ export class ExcelImportComponent implements OnInit {
               confirmButtonText: 'Understood, Go to Leads',
               confirmButtonColor: '#6366f1'
             }).then(() => {
-              this.router.navigate(['/contacts']);
+              this.router.navigate([this.isMailOnlyEnquirySelected() ? '/email-leads' : '/contacts']);
             });
 
           } else {
@@ -400,7 +408,7 @@ export class ExcelImportComponent implements OnInit {
               icon: d.skipped > 0 ? 'warning' : 'success',
               width: '520px'
             }).then(() => {
-              this.router.navigate(['/contacts']);
+              this.router.navigate([this.isMailOnlyEnquirySelected() ? '/email-leads' : '/contacts']);
             });
           }
         } else {

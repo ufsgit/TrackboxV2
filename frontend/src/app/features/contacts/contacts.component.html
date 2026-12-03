@@ -282,7 +282,7 @@
               <i class="bi bi-calendar-check text-primary me-1"></i>
               <span>Follow-up Date</span>
             </div>
-            <button type="button" class="df-reset-btn" *ngIf="activeFollowupPreset || activeFollowupDate" (click)="clearFollowupDateFilter($event)">
+            <button type="button" class="df-reset-btn" *ngIf="activeFollowupPreset || activeFollowupDate || activeFollowupFrom || activeFollowupTo" (click)="clearFollowupDateFilter($event)">
               <i class="bi bi-arrow-counterclockwise me-1"></i>Reset
             </button>
           </div>
@@ -292,7 +292,7 @@
           <div class="df-presets-grid">
             <button type="button" 
                     class="df-preset-chip" 
-                    [class.active]="!activeFollowupPreset && !activeFollowupDate" 
+                    [class.active]="!activeFollowupPreset && !activeFollowupDate && !activeFollowupFrom && !activeFollowupTo" 
                     (click)="clearFollowupDateFilter($event)">
               <span class="preset-dot dot-all"></span> All Dates
             </button>
@@ -339,6 +339,41 @@
                     [disabled]="!customFollowupDate"
                     (click)="onCustomFollowupDateChange()">
               Apply
+            </button>
+          </div>
+
+          <div class="df-divider"></div>
+
+          <!-- Date Range Section -->
+          <div class="df-section-label">Date Range</div>
+          <div class="df-range-box">
+            <div class="df-range-inputs">
+              <div class="df-range-field">
+                <label class="df-range-label">From</label>
+                <div class="df-date-input-wrap">
+                  <i class="bi bi-calendar-event df-input-icon"></i>
+                  <input type="date"
+                         class="df-date-input"
+                         [(ngModel)]="customFollowupFrom"
+                         [max]="customFollowupTo || null">
+                </div>
+              </div>
+              <div class="df-range-field">
+                <label class="df-range-label">To</label>
+                <div class="df-date-input-wrap">
+                  <i class="bi bi-calendar-event df-input-icon"></i>
+                  <input type="date"
+                         class="df-date-input"
+                         [(ngModel)]="customFollowupTo"
+                         [min]="customFollowupFrom || null">
+                </div>
+              </div>
+            </div>
+            <button type="button"
+                    class="df-apply-btn df-range-apply-btn"
+                    [disabled]="!customFollowupFrom && !customFollowupTo"
+                    (click)="applyFollowupDateRange()">
+              Apply Range
             </button>
           </div>
 
@@ -1027,7 +1062,7 @@
               <tbody>
                 <tr *ngFor="let q of dummyQuotations">
                   <td><strong>{{ q.id }}</strong></td>
-                  <td>{{ q.amount | currency:'INR' }}</td>
+                  <td>{{ q.amount | currency:'USD' }}</td>
                   <td>{{ q.date | date:'mediumDate' }}</td>
                   <td><span class="badge" [ngClass]="{'bg-success-soft text-success': q.status === 'Sent' || q.status === 'Accepted', 'bg-danger-soft text-danger': q.status === 'Rejected', 'bg-light text-dark': q.status !== 'Sent' && q.status !== 'Rejected' && q.status !== 'Accepted'}">{{ q.status }}</span></td>
                   <td class="text-end">
@@ -1234,7 +1269,7 @@
               <tbody>
                 <tr *ngFor="let po of dummyPOs">
                   <td><strong>{{ po.id }}</strong></td>
-                  <td>{{ po.amount | currency:'INR' }}</td>
+                  <td>{{ po.amount | currency:'USD' }}</td>
                   <td>{{ po.date | date:'mediumDate' }}</td>
                   <td><span class="badge" [ngClass]="{'bg-success-soft text-success': po.status === 'Approved', 'bg-danger-soft text-danger': po.status === 'Rejected', 'bg-warning-soft text-warning': po.status === 'Review', 'bg-info-soft text-info': po.status === 'Price Modified', 'bg-light text-dark': po.status !== 'Approved' && po.status !== 'Rejected' && po.status !== 'Review' && po.status !== 'Price Modified'}">{{ po.status }}</span></td>
                   <td class="text-end">
@@ -1289,7 +1324,7 @@
                     {{ selectedContactReceipts.length }} {{ selectedContactReceipts.length === 1 ? 'Receipt' : 'Receipts' }}
                   </span>
                   <span class="total-chip" *ngIf="totalReceiptAmount > 0">
-                    Total: ₹{{ totalReceiptAmount | number:'1.2-2' }}
+                    Total: ${{ totalReceiptAmount | number:'1.2-2' }}
                   </span>
                 </div>
                 <!-- <span class="receipt-sub">Record client payments, fees, tuition deposits, and track collection audit</span> -->
@@ -1358,7 +1393,7 @@
                     <i class="bi bi-tag-fill"></i> {{ r.receipt_type_title || r.receipt_type_name || 'Receipt' }}
                   </span>
                   <div class="receipt-amount-display">
-                    ₹{{ r.amount | number:'1.2-2' }}
+                    ${{ r.amount | number:'1.2-2' }}
                   </div>
                 </div>
 
@@ -2288,9 +2323,9 @@
 
         <!-- Amount Textbox -->
         <div>
-          <label class="form-label text-muted fw-bold small text-uppercase mb-1">Amount (₹) *</label>
+          <label class="form-label text-muted fw-bold small text-uppercase mb-1">Amount ($) *</label>
           <div class="input-group">
-            <span class="input-group-text" style="border-radius: 10px 0 0 10px; background: #f8fafc; font-weight: 700; color: #059669;">₹</span>
+            <span class="input-group-text" style="border-radius: 10px 0 0 10px; background: #f8fafc; font-weight: 700; color: #059669;">$</span>
             <input type="number" step="0.01" class="form-control" [(ngModel)]="currentReceipt.amount" placeholder="0.00" style="border-radius: 0 10px 10px 0; font-size: 1.1rem; font-weight: 700; color: #0f172a;">
           </div>
         </div>

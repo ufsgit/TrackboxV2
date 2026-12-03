@@ -14,14 +14,10 @@ import Swal from 'sweetalert2';
     <div style="display: flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: 1.5rem;">
       <div>
         <h3 style="margin: 0; font-size: 1.5rem; font-weight: 600;">Course Management</h3>
-        <p class="text-muted mb-0" style="font-size: 0.875rem;">Manage all available courses, durations, and fee structures.</p>
       </div>
       <div style="display: flex; gap: 10px;">
         <input type="file" id="courseExcelInput" (change)="onFileChange($event)" accept=".xlsx, .xls, .csv" style="display: none;">
-        <button class="btn btn-outline-primary" (click)="triggerImport()" [disabled]="importing" style="display: flex; align-items: center; gap: 6px; border-radius: 8px;">
-          <span *ngIf="importing" class="spinner-border spinner-border-sm"></span>
-          <i *ngIf="!importing" class="bi bi-file-earmark-arrow-up"></i> Import Excel
-        </button>
+       
         <button class="btn btn-primary" (click)="openModal()" style="display: flex; align-items: center; gap: 8px; border-radius: 8px;">
           <i class="bi bi-plus-lg"></i> Add Course
         </button>
@@ -76,7 +72,7 @@ import Swal from 'sweetalert2';
             </td>
             <td>
               <span class="fw-bold text-success" style="font-size: 0.95rem;">
-                ₹{{ item.amount | number:'1.2-2' }}
+                &#36;{{ item.amount | number:'1.2-2' }}
               </span>
             </td>
             <td style="text-align: right;">
@@ -133,7 +129,7 @@ import Swal from 'sweetalert2';
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
             <div>
               <label style="display: block; margin-bottom: 6px; font-weight: 500; font-size: 0.9rem;">
-                Amount / Fee (₹) <span class="text-danger">*</span>
+                Amount / Fee ($) <span class="text-danger">*</span>
               </label>
               <input type="number" step="0.01" class="form-control" [(ngModel)]="currentItem.amount" name="amount" placeholder="e.g. 25000" required style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; background-color: #f8fafc;">
             </div>

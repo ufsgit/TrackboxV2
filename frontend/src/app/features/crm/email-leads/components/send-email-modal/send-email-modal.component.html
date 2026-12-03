@@ -213,10 +213,83 @@
             </div>
           </div>
           <div class="textarea-card-wrapper">
-            <textarea class="compose-textarea-input" 
-                      rows="5" 
-                      [(ngModel)]="bulkEmailBody" 
-                      placeholder="Type your message here..."></textarea>
+            <!-- Rich Text Formatting Toolbar -->
+            <div class="rte-toolbar">
+              <div class="rte-group">
+                <button type="button" class="rte-btn" [class.active]="isFormatActive('bold')" (mousedown)="$event.preventDefault()" (click)="execFormat('bold')" title="Bold">
+                  <i class="bi bi-type-bold"></i>
+                </button>
+                <button type="button" class="rte-btn" [class.active]="isFormatActive('italic')" (mousedown)="$event.preventDefault()" (click)="execFormat('italic')" title="Italic">
+                  <i class="bi bi-type-italic"></i>
+                </button>
+                <button type="button" class="rte-btn" [class.active]="isFormatActive('underline')" (mousedown)="$event.preventDefault()" (click)="execFormat('underline')" title="Underline">
+                  <i class="bi bi-type-underline"></i>
+                </button>
+                <button type="button" class="rte-btn" [class.active]="isFormatActive('strikeThrough')" (mousedown)="$event.preventDefault()" (click)="execFormat('strikeThrough')" title="Strikethrough">
+                  <i class="bi bi-type-strikethrough"></i>
+                </button>
+              </div>
+
+              <span class="rte-sep"></span>
+
+              <div class="rte-group">
+                <select class="rte-select" [ngModel]="selectedFontName" (ngModelChange)="onFontFamilyChange($event)" title="Font Family">
+                  <option value="">Font</option>
+                  <option value="Arial">Arial</option>
+                  <option value="Georgia">Georgia</option>
+                  <option value="Times New Roman">Times New Roman</option>
+                  <option value="Verdana">Verdana</option>
+                  <option value="Tahoma">Tahoma</option>
+                  <option value="Courier New">Courier New</option>
+                </select>
+                <select class="rte-select rte-select-sm" [ngModel]="selectedFontSize" (ngModelChange)="onFontSizeChange($event)" title="Font Size">
+                  <option value="2">Small</option>
+                  <option value="3">Normal</option>
+                  <option value="4">Medium</option>
+                  <option value="5">Large</option>
+                  <option value="6">X-Large</option>
+                </select>
+                <label class="rte-color-btn" title="Text Color">
+                  <i class="bi bi-fonts"></i>
+                  <span class="rte-color-bar" [style.background]="selectedTextColor"></span>
+                  <input type="color" [ngModel]="selectedTextColor" (ngModelChange)="onTextColorChange($event)">
+                </label>
+              </div>
+
+              <span class="rte-sep"></span>
+
+              <div class="rte-group">
+                <button type="button" class="rte-btn" [class.active]="isFormatActive('insertUnorderedList')" (mousedown)="$event.preventDefault()" (click)="execFormat('insertUnorderedList')" title="Bullet List">
+                  <i class="bi bi-list-ul"></i>
+                </button>
+                <button type="button" class="rte-btn" [class.active]="isFormatActive('insertOrderedList')" (mousedown)="$event.preventDefault()" (click)="execFormat('insertOrderedList')" title="Numbered List">
+                  <i class="bi bi-list-ol"></i>
+                </button>
+                <button type="button" class="rte-btn" [class.active]="isFormatActive('justifyLeft')" (mousedown)="$event.preventDefault()" (click)="execFormat('justifyLeft')" title="Align Left">
+                  <i class="bi bi-text-left"></i>
+                </button>
+                <button type="button" class="rte-btn" [class.active]="isFormatActive('justifyCenter')" (mousedown)="$event.preventDefault()" (click)="execFormat('justifyCenter')" title="Align Center">
+                  <i class="bi bi-text-center"></i>
+                </button>
+                <button type="button" class="rte-btn" [class.active]="isFormatActive('justifyRight')" (mousedown)="$event.preventDefault()" (click)="execFormat('justifyRight')" title="Align Right">
+                  <i class="bi bi-text-right"></i>
+                </button>
+                <button type="button" class="rte-btn" (mousedown)="$event.preventDefault()" (click)="execFormat('removeFormat')" title="Clear Formatting">
+                  <i class="bi bi-eraser"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- Rich Text Editable Area -->
+            <div #messageEditor
+                 class="compose-rich-editor"
+                 contenteditable="true"
+                 data-placeholder="Type your message here..."
+                 (input)="onEditorInput()"
+                 (keyup)="saveSelection()"
+                 (mouseup)="saveSelection()"
+                 (blur)="saveSelection()">
+            </div>
             <div class="textarea-footer-strip">
               <div class="footer-strip-left">
                 <!-- Attach File Button -->
@@ -240,7 +313,7 @@
                   <span class="dot-sep">&bull;</span> {{ attachments.length }} file{{ attachments.length > 1 ? 's' : '' }} ({{ getTotalAttachmentSize() }})
                 </span>
               </div>
-              <span class="body-char-counter">{{ bulkEmailBody ? bulkEmailBody.length : 0 }} chars</span>
+              <span class="body-char-counter">{{ getPlainTextLength() }} chars</span>
             </div>
           </div>
 
@@ -321,7 +394,7 @@
             <!-- Email Body Preview Canvas -->
             <div class="email-canvas-body">
               <div class="email-canvas-letter">
-                <div class="email-rendered-text">{{ getLivePreviewBody() }}</div>
+                <div class="email-rendered-text email-rendered-html" [innerHTML]="getLivePreviewBodyHtml()"></div>
 
                 <!-- Attached Files Section in Live Preview -->
                 <div class="preview-letter-attachments" *ngIf="attachments.length > 0">

@@ -22,7 +22,11 @@ export class EmailLeadsComponent implements OnInit, OnDestroy {
   loading = false;
   searchQuery = '';
   activeStatus = '';
+  activeChannel = '';
+  activeEnquiryFor = '';
   leadStatuses: any[] = [];
+  channels: any[] = [];
+  enquiryFors: any[] = [];
 
   // Search Debounce (0.3s)
   private searchSubject = new Subject<string>();
@@ -64,6 +68,8 @@ export class EmailLeadsComponent implements OnInit, OnDestroy {
     });
 
     this.loadLeadStatuses();
+    this.loadChannels();
+    this.loadEnquiryFors();
     this.loadLeads();
   }
 
@@ -84,6 +90,28 @@ export class EmailLeadsComponent implements OnInit, OnDestroy {
     });
   }
 
+  loadChannels(): void {
+    this.settingsService.getChannels().subscribe({
+      next: (res: any) => {
+        if (res.success) {
+          this.channels = res.data || [];
+        }
+      },
+      error: () => {}
+    });
+  }
+
+  loadEnquiryFors(): void {
+    this.settingsService.getEnquiryFors().subscribe({
+      next: (res: any) => {
+        if (res.success) {
+          this.enquiryFors = res.data || [];
+        }
+      },
+      error: () => {}
+    });
+  }
+
   loadLeads(): void {
     this.loading = true;
     const params: any = {
@@ -96,6 +124,12 @@ export class EmailLeadsComponent implements OnInit, OnDestroy {
     }
     if (this.activeStatus) {
       params.status = this.activeStatus;
+    }
+    if (this.activeChannel) {
+      params.channel = this.activeChannel;
+    }
+    if (this.activeEnquiryFor) {
+      params.enquiry_for = this.activeEnquiryFor;
     }
 
     this.api.get('/contacts', params).subscribe({

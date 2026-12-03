@@ -14,14 +14,11 @@ import Swal from 'sweetalert2';
     <div style="display: flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: 1.5rem;">
       <div>
         <h3 style="margin: 0; font-size: 1.5rem; font-weight: 600;">University Management</h3>
-        <p class="text-muted mb-0" style="font-size: 0.875rem;">Manage universities, campus locations, official websites, and institution details.</p>
+        
       </div>
       <div style="display: flex; gap: 10px;">
         <input type="file" id="uniExcelInput" (change)="onFileChange($event)" accept=".xlsx, .xls, .csv" style="display: none;">
-        <button class="btn btn-outline-primary" (click)="triggerImport()" [disabled]="importing" style="display: flex; align-items: center; gap: 6px; border-radius: 8px;">
-          <span *ngIf="importing" class="spinner-border spinner-border-sm"></span>
-          <i *ngIf="!importing" class="bi bi-file-earmark-arrow-up"></i> Import Excel
-        </button>
+       
         <button class="btn btn-primary" (click)="openModal()" style="display: flex; align-items: center; gap: 8px; border-radius: 8px;">
           <i class="bi bi-plus-lg"></i> Add University
         </button>

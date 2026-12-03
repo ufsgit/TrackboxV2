@@ -111,6 +111,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 1rem;
   background: #ffffff;
   padding: 0.85rem 1.25rem;
@@ -163,12 +164,19 @@
   padding: 0;
 }
 
+.filter-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
 .filter-select {
   font-size: 0.875rem;
   border-color: #e2e8f0;
   border-radius: 8px;
-  min-width: 170px;
-  padding: 0.45rem 1rem;
+  min-width: 160px;
+  padding: 0.45rem 2rem 0.45rem 0.85rem;
 }
 
 /* Selection Bar */
