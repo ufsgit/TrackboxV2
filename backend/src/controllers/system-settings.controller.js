@@ -353,9 +353,8 @@ const getEnquiryFors = async (req, res) => {
 };
 const createEnquiryFor = async (req, res) => {
   try {
-    const { name, is_mail } = req.body;
-    const isMailVal = is_mail === true || is_mail === 1 || String(is_mail) === '1' ? 1 : 0;
-    const [result] = await pool.query('INSERT INTO enquiry_fors (name, is_mail, business_id) VALUES (?, ?, ?)', [name, isMailVal, req.user.businessId]);
+    const { name } = req.body;
+    const [result] = await pool.query('INSERT INTO enquiry_fors (name, business_id) VALUES (?, ?)', [name, req.user.businessId]);
     const [rows] = await pool.query('SELECT * FROM enquiry_fors WHERE id=?', [result.insertId]);
     res.status(201).json({ success: true, data: rows[0], message: 'Enquiry for created' });
   } catch (err) {
@@ -364,9 +363,8 @@ const createEnquiryFor = async (req, res) => {
 };
 const updateEnquiryFor = async (req, res) => {
   try {
-    const { name, is_mail } = req.body;
-    const isMailVal = is_mail === true || is_mail === 1 || String(is_mail) === '1' ? 1 : 0;
-    await pool.query('UPDATE enquiry_fors SET name=?, is_mail=? WHERE id=? AND business_id=?', [name, isMailVal, req.params.id, req.user.businessId]);
+    const { name } = req.body;
+    await pool.query('UPDATE enquiry_fors SET name=? WHERE id=? AND business_id=?', [name, req.params.id, req.user.businessId]);
     const [rows] = await pool.query('SELECT * FROM enquiry_fors WHERE id=?', [req.params.id]);
     res.json({ success: true, data: rows[0], message: 'Enquiry for updated' });
   } catch (err) {
@@ -510,8 +508,9 @@ const getChannels = async (req, res) => {
 };
 const createChannel = async (req, res) => {
   try {
-    const { name } = req.body;
-    const [result] = await pool.query('INSERT INTO channels (name, business_id) VALUES (?, ?)', [name, req.user.businessId]);
+    const { name, is_mail } = req.body;
+    const isMailVal = is_mail === true || is_mail === 1 || String(is_mail) === '1' ? 1 : 0;
+    const [result] = await pool.query('INSERT INTO channels (name, is_mail, business_id) VALUES (?, ?, ?)', [name, isMailVal, req.user.businessId]);
     const [rows] = await pool.query('SELECT * FROM channels WHERE id=?', [result.insertId]);
     res.status(201).json({ success: true, data: rows[0], message: 'Channel created' });
   } catch (err) {
@@ -520,8 +519,9 @@ const createChannel = async (req, res) => {
 };
 const updateChannel = async (req, res) => {
   try {
-    const { name } = req.body;
-    await pool.query('UPDATE channels SET name=? WHERE id=? AND business_id=?', [name, req.params.id, req.user.businessId]);
+    const { name, is_mail } = req.body;
+    const isMailVal = is_mail === true || is_mail === 1 || String(is_mail) === '1' ? 1 : 0;
+    await pool.query('UPDATE channels SET name=?, is_mail=? WHERE id=? AND business_id=?', [name, isMailVal, req.params.id, req.user.businessId]);
     const [rows] = await pool.query('SELECT * FROM channels WHERE id=?', [req.params.id]);
     res.json({ success: true, data: rows[0], message: 'Channel updated' });
   } catch (err) {

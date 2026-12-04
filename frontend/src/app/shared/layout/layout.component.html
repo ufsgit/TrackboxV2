@@ -704,7 +704,15 @@
               <div class="lead-title">{{ phoneCheckResult.data.name || 'Unnamed Lead' }}</div>
               <div class="meta-row">
                 <span class="meta-k">Phone:</span>
-                <span class="meta-v">{{ phoneCheckResult.data.country_code }} {{ phoneCheckResult.data.phone }}</span>
+                <span class="meta-v">{{ phoneCheckResult.data.phone }}</span>
+              </div>
+              <div class="meta-row" *ngIf="phoneCheckResult.data.secondary_phone">
+                <span class="meta-k">Additional Phone:</span>
+                <span class="meta-v">{{ phoneCheckResult.data.secondary_phone }}</span>
+              </div>
+              <div class="meta-row" *ngIf="phoneCheckResult.data.matched_field === 'secondary'">
+                <span class="meta-k">Matched On:</span>
+                <span class="meta-v">Additional Number</span>
               </div>
               <div class="meta-row">
                 <span class="meta-k">Assigned Agent:</span>

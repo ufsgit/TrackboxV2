@@ -1138,6 +1138,15 @@ BEGIN
               c.name,
               c.phone,
               COALESCE(c.country_code, '+91')        AS country_code,
+              c.secondary_phone,
+              COALESCE(c.secondary_country_code, '+91') AS secondary_country_code,
+              CASE
+                  WHEN c.phone = TRIM(p_phone)
+                    OR (v_c_code != '' AND c.phone = CONCAT(v_c_code, v_clean_digits))
+                    OR (v_last10 != '' AND c.phone LIKE CONCAT('%', v_last10))
+                  THEN 'primary'
+                  ELSE 'secondary'
+              END                                    AS matched_field,
               COALESCE(c.status_name, 'Unassigned')  AS status_name,
               c.assigned_to,
               COALESCE(u.name, 'Unassigned')         AS assigned_agent,
@@ -1150,6 +1159,9 @@ BEGIN
                 c.phone = TRIM(p_phone)
                 OR (v_c_code != '' AND c.phone = CONCAT(v_c_code, v_clean_digits))
                 OR (v_last10 != '' AND c.phone LIKE CONCAT('%', v_last10))
+                OR c.secondary_phone = TRIM(p_phone)
+                OR (v_c_code != '' AND c.secondary_phone = CONCAT(v_c_code, v_clean_digits))
+                OR (v_last10 != '' AND c.secondary_phone LIKE CONCAT('%', v_last10))
             )
           ORDER BY c.id DESC
           LIMIT 1;

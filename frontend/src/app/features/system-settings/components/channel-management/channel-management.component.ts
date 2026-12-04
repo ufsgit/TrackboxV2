@@ -39,7 +39,12 @@ import Swal from 'sweetalert2';
         </thead>
         <tbody>
           <tr *ngFor="let item of filteredItems">
-            <td class="fw-bold">{{ item.name }}</td>
+            <td class="fw-bold">
+              {{ item.name }}
+              <span *ngIf="item.is_mail == 1 || item.is_mail === true" class="ch-mail-badge ms-2">
+                <i class="bi bi-envelope-fill me-1"></i>Bulk Mail
+              </span>
+            </td>
             <td>
               <button class="btn ch-btn-icon text-primary me-2" (click)="editModal(item)"><i class="bi bi-pencil"></i></button>
               <button class="btn ch-btn-icon text-danger" (click)="deleteItem(item.id)"><i class="bi bi-trash"></i></button>
@@ -60,6 +65,16 @@ import Swal from 'sweetalert2';
           <label style="display: block; margin-bottom: 8px; font-weight: 500; font-size: 0.9rem;">Source Name</label>
           <input type="text" class="form-control" [(ngModel)]="currentItem.name" placeholder="e.g. Google Ads, Referral" style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; background-color: #f8fafc;">
         </div>
+
+        <div style="margin-bottom: 16px;">
+          <label class="ch-mail-checkbox-label">
+            <input type="checkbox" [(ngModel)]="currentItem.is_mail" style="width: 17px; height: 17px; accent-color: #6366f1; cursor: pointer;">
+            <div>
+              <div style="font-weight: 600; font-size: 0.9rem; color: #1e293b;">For Bulk Mail Only</div>
+              <div style="font-size: 0.78rem; color: #64748b;">Leads imported under this source bypass strict lead validations in Excel Import.</div>
+            </div>
+          </label>
+        </div>
         
         <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0;">
           <button class="btn btn-light" (click)="closeModal()" style="padding: 10px 20px; border-radius: 8px; background: #f1f5f9; border: none; font-weight: 500;">Cancel</button>
@@ -79,11 +94,13 @@ import Swal from 'sweetalert2';
     .ch-btn-icon:hover { background: #f1f5f9; }
     .ch-modal-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(15, 23, 42, 0.4); backdrop-filter: blur(4px); z-index: 9999; display: flex; align-items: center; justify-content: center; }
     .ch-modal-box { background: #fff; border-radius: 16px; padding: 32px; width: 100%; max-width: 500px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); border: none; }
+    .ch-mail-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; background: #eef2ff; color: #4f46e5; border: 1px solid #c7d2fe; }
+    .ch-mail-checkbox-label { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; cursor: pointer; }
   `]
 })
 export class ChannelManagementComponent implements OnInit {
   items: any[] = [];
-  currentItem: any = { name: '' };
+  currentItem: any = { name: '', is_mail: false };
   showModal: boolean = false;
   searchTerm: string = '';
   saving: boolean = false;
@@ -105,8 +122,8 @@ export class ChannelManagementComponent implements OnInit {
     return this.items.filter(i => i.name.toLowerCase().includes(term));
   }
 
-  openModal() { this.currentItem = { name: '' }; this.showModal = true; }
-  editModal(item: any) { this.currentItem = { ...item }; this.showModal = true; }
+  openModal() { this.currentItem = { name: '', is_mail: false }; this.showModal = true; }
+  editModal(item: any) { this.currentItem = { ...item, is_mail: item.is_mail == 1 || item.is_mail === true }; this.showModal = true; }
   closeModal() { this.showModal = false; this.saving = false; }
 
   saveItem() { 
@@ -115,8 +132,12 @@ export class ChannelManagementComponent implements OnInit {
       return;
     }
     this.saving = true;
+    const payload = {
+      name: this.currentItem.name.trim(),
+      is_mail: this.currentItem.is_mail ? 1 : 0
+    };
     if (this.currentItem.id) {
-      this.settingsService.updateChannel(this.currentItem.id, { name: this.currentItem.name.trim() }).subscribe({
+      this.settingsService.updateChannel(this.currentItem.id, payload).subscribe({
         next: (res: any) => {
           this.saving = false;
           if (res.success) {
@@ -131,7 +152,7 @@ export class ChannelManagementComponent implements OnInit {
         }
       });
     } else {
-      this.settingsService.createChannel({ name: this.currentItem.name.trim() }).subscribe({
+      this.settingsService.createChannel(payload).subscribe({
         next: (res: any) => {
           this.saving = false;
           if (res.success) {

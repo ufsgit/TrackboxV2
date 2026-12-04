@@ -1048,6 +1048,30 @@ button, select {
   display: grid;
   gap: 7px;
   width: 100%;
+  max-height: 185px;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.dl::-webkit-scrollbar,
+.st::-webkit-scrollbar {
+  width: 5px;
+}
+
+.dl::-webkit-scrollbar-track,
+.st::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dl::-webkit-scrollbar-thumb,
+.st::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+.dl::-webkit-scrollbar-thumb:hover,
+.st::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
 }
 
 .dl div {
@@ -1084,6 +1108,9 @@ button, select {
   display: grid;
   gap: 12px;
   width: 100%;
+  max-height: 260px;
+  overflow-y: auto;
+  padding-right: 6px;
 }
 
 .st div {

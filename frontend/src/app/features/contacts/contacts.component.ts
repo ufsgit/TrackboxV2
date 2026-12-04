@@ -759,6 +759,9 @@ export class ContactsComponent implements OnInit {
   newContact: any = {
     name: '',
     phone: '',
+    country_code: '+91',
+    secondary_phone: '',
+    secondary_country_code: '+91',
     email: '',
     address: '',
     student_basic_profile: '',
@@ -1231,6 +1234,7 @@ export class ContactsComponent implements OnInit {
 
   countryCodes: any[] = [];
   selectedCountryCode: string = '+91';
+  selectedSecondaryCountryCode: string = '+91';
 
   loadCountryCodes(): void {
     this.settingsService.getCountryCodes().subscribe({
@@ -2434,8 +2438,9 @@ export class ContactsComponent implements OnInit {
     this.editingContactId = null;
     this.loadChannels();
     this.selectedCountryCode = '+91';
+    this.selectedSecondaryCountryCode = '+91';
     this.newContact = {
-      name: '', phone: '', country_code: '+91', email: '', address: '', student_basic_profile: '', company: '', enquiry_for_id: null,
+      name: '', phone: '', country_code: '+91', secondary_phone: '', secondary_country_code: '+91', email: '', address: '', student_basic_profile: '', company: '', enquiry_for_id: null,
       status: '', remark: '', follow_up_date: '',
       tags: 'lead', channel_preference: '', assigned_to: '',
       branch: '', department: '', assign_type: 'employee', assigned_employee: '', loss_reason: '',
@@ -2453,24 +2458,18 @@ export class ContactsComponent implements OnInit {
     this.editingContactId = contact.id;
     this.loadChannels();
     const tagsArray = Array.isArray(contact.tags) ? contact.tags : [];
-    let initialPhone = (contact.phone || '').toString().replace(/\s+/g, '');
-    let initialCountryCode = contact.country_code || '+91';
-    if (initialPhone.startsWith('+')) {
-      for (const cc of this.countryCodes) {
-        if (initialPhone.startsWith(cc.country_code)) {
-          initialCountryCode = cc.country_code;
-          initialPhone = initialPhone.slice(cc.country_code.length);
-          break;
-        }
-      }
-    }
-    initialPhone = initialPhone.replace(/\D/g, '');
-    this.selectedCountryCode = initialCountryCode;
+    const parsedPrimary = this.extractPhoneAndCode(contact.phone, contact.country_code || '+91');
+    this.selectedCountryCode = parsedPrimary.countryCode;
+
+    const parsedSecondary = this.extractPhoneAndCode(contact.secondary_phone, contact.secondary_country_code || '+91');
+    this.selectedSecondaryCountryCode = parsedSecondary.countryCode;
 
     this.newContact = {
       name: contact.name || '',
-      phone: initialPhone,
-      country_code: initialCountryCode,
+      phone: parsedPrimary.digits,
+      country_code: parsedPrimary.countryCode,
+      secondary_phone: parsedSecondary.digits,
+      secondary_country_code: parsedSecondary.countryCode,
       email: contact.email || '',
       address: contact.address || '',
       student_basic_profile: contact.student_basic_profile || '',
@@ -2554,43 +2553,37 @@ export class ContactsComponent implements OnInit {
     }
 
     // Phone cleaning & validation
-    const rawCleanPhone = (this.newContact.phone || '').toString().replace(/\s+/g, '');
-    const numericPhone = rawCleanPhone.replace(/\D/g, '');
-
-    if (this.selectedCountryCode === '+91') {
-      if (numericPhone.length === 9) {
-        showPremiumWarning(
-          'Invalid Phone Number',
-          'The phone number contains only 9 digits. India (+91) requires a valid 10-digit mobile number.'
-        );
-        return;
-      }
-      if (numericPhone.length !== 10) {
-        showPremiumWarning(
-          'Invalid Phone Number',
-          `Phone number must be exactly 10 digits for India (+91). You entered ${numericPhone.length} digits.`
-        );
-        return;
-      }
-    } else {
-      const expectedLen = this.getSelectedCountryLength();
-      if (expectedLen && numericPhone.length !== expectedLen) {
-        showPremiumWarning(
-          'Invalid Phone Number',
-          `Phone number must be ${expectedLen} digits for ${this.selectedCountryCode}. You entered ${numericPhone.length} digits.`
-        );
-        return;
-      } else if (numericPhone.length < 7 || numericPhone.length > 15) {
-        showPremiumWarning(
-          'Invalid Phone Number',
-          'Phone number must be between 7 and 15 digits.'
-        );
-        return;
-      }
-    }
-    // Update the phone to be the numeric phone and assign country code
+    const numericPhone = this.validateAndCleanPhoneInput(
+      this.newContact.phone,
+      this.selectedCountryCode,
+      'Phone number'
+    );
+    if (numericPhone === null) return;
     this.newContact.phone = numericPhone;
     this.newContact.country_code = this.selectedCountryCode;
+
+    // Optional additional phone cleaning & validation
+    const rawSecPhone = (this.newContact.secondary_phone || '').toString().trim();
+    if (rawSecPhone) {
+      const numericSecPhone = this.validateAndCleanPhoneInput(
+        rawSecPhone,
+        this.selectedSecondaryCountryCode,
+        'Additional phone number'
+      );
+      if (numericSecPhone === null) return;
+      if (numericSecPhone.slice(-10) === numericPhone.slice(-10)) {
+        showPremiumWarning(
+          'Duplicate Number',
+          'Additional phone number cannot be the same as the primary phone number.'
+        );
+        return;
+      }
+      this.newContact.secondary_phone = numericSecPhone;
+      this.newContact.secondary_country_code = this.selectedSecondaryCountryCode;
+    } else {
+      this.newContact.secondary_phone = null;
+      this.newContact.secondary_country_code = this.selectedSecondaryCountryCode;
+    }
 
     const selStatus = this.leadStatuses?.find((s: any) => s.name === this.newContact.status);
     if (selStatus) {
@@ -2629,6 +2622,9 @@ export class ContactsComponent implements OnInit {
       payload = {
         name: this.newContact.name,
         phone: this.newContact.phone,
+        country_code: this.newContact.country_code,
+        secondary_phone: this.newContact.secondary_phone || null,
+        secondary_country_code: this.newContact.secondary_country_code || '+91',
         email: this.newContact.email || null,
         tags: this.newContact.tags ? this.newContact.tags.split(',').map((t: string) => t.trim()).filter((t: string) => t) : [],
         channel_preference: this.newContact.channel_preference || null,
@@ -2658,6 +2654,12 @@ export class ContactsComponent implements OnInit {
         if (res.success) {
           if (this.selectedContact && this.editingContactId && this.selectedContact.id === this.editingContactId) {
             this.selectedContact.student_basic_profile = this.newContact.student_basic_profile;
+            if (res.data) {
+              this.selectedContact.phone = res.data.phone;
+              this.selectedContact.country_code = res.data.country_code;
+              this.selectedContact.secondary_phone = res.data.secondary_phone;
+              this.selectedContact.secondary_country_code = res.data.secondary_country_code;
+            }
           }
           this.loadContacts();
           this.loadTags();
@@ -2691,71 +2693,132 @@ export class ContactsComponent implements OnInit {
     return true;
   }
 
-  onPhonePaste(event: ClipboardEvent): void {
-    event.preventDefault();
-    const clipboardData = event.clipboardData || (window as any).clipboardData;
-    const pastedText = clipboardData ? clipboardData.getData('text') : '';
-    this.handlePastedPhone(pastedText);
-  }
-
-  handlePastedPhone(rawText: string): void {
-    if (!rawText) return;
-    // 1. Automatically remove all spaces in between
-    let cleaned = rawText.replace(/\s+/g, '').trim();
-
-    // 2. Check if pasted string starts with a country code (e.g. +91 9876543210 or +1 555...)
+  extractPhoneAndCode(rawPhone: any, fallbackCode: string = '+91'): { digits: string; countryCode: string } {
+    let cleaned = (rawPhone || '').toString().replace(/\s+/g, '');
+    let countryCode = fallbackCode || '+91';
     if (cleaned.startsWith('+')) {
       for (const cc of this.countryCodes) {
         if (cleaned.startsWith(cc.country_code)) {
-          this.selectedCountryCode = cc.country_code;
-          this.newContact.country_code = cc.country_code;
+          countryCode = cc.country_code;
+          cleaned = cleaned.slice(cc.country_code.length);
+          break;
+        }
+      }
+    }
+    return { digits: cleaned.replace(/\D/g, ''), countryCode };
+  }
+
+  validateAndCleanPhoneInput(rawValue: any, countryCode: string, label: string): string | null {
+    const rawClean = (rawValue || '').toString().replace(/\s+/g, '');
+    const numeric = rawClean.replace(/\D/g, '');
+    if (countryCode === '+91') {
+      if (numeric.length === 9) {
+        showPremiumWarning(
+          `Invalid ${label}`,
+          `${label} contains only 9 digits. India (+91) requires a valid 10-digit mobile number.`
+        );
+        return null;
+      }
+      if (numeric.length !== 10) {
+        showPremiumWarning(
+          `Invalid ${label}`,
+          `${label} must be exactly 10 digits for India (+91). You entered ${numeric.length} digits.`
+        );
+        return null;
+      }
+    } else {
+      const expectedLen = this.getSelectedCountryLength(countryCode);
+      if (expectedLen && numeric.length !== expectedLen) {
+        showPremiumWarning(
+          `Invalid ${label}`,
+          `${label} must be ${expectedLen} digits for ${countryCode}. You entered ${numeric.length} digits.`
+        );
+        return null;
+      } else if (numeric.length < 7 || numeric.length > 15) {
+        showPremiumWarning(
+          `Invalid ${label}`,
+          `${label} must be between 7 and 15 digits.`
+        );
+        return null;
+      }
+    }
+    return numeric;
+  }
+
+  onPhonePaste(event: ClipboardEvent, field: 'phone' | 'secondary_phone' = 'phone'): void {
+    event.preventDefault();
+    const clipboardData = event.clipboardData || (window as any).clipboardData;
+    const pastedText = clipboardData ? clipboardData.getData('text') : '';
+    this.handlePastedPhone(pastedText, field);
+  }
+
+  handlePastedPhone(rawText: string, field: 'phone' | 'secondary_phone' = 'phone'): void {
+    if (!rawText) return;
+    let cleaned = rawText.replace(/\s+/g, '').trim();
+    const isSecondary = field === 'secondary_phone';
+    let currentCode = isSecondary ? this.selectedSecondaryCountryCode : this.selectedCountryCode;
+
+    if (cleaned.startsWith('+')) {
+      for (const cc of this.countryCodes) {
+        if (cleaned.startsWith(cc.country_code)) {
+          currentCode = cc.country_code;
+          if (isSecondary) {
+            this.selectedSecondaryCountryCode = cc.country_code;
+            this.newContact.secondary_country_code = cc.country_code;
+          } else {
+            this.selectedCountryCode = cc.country_code;
+            this.newContact.country_code = cc.country_code;
+          }
           cleaned = cleaned.slice(cc.country_code.length);
           break;
         }
       }
     }
 
-    // 3. If India (+91) and leading zero trunk is present (e.g. 09876543210), strip it
-    if (this.selectedCountryCode === '+91' && cleaned.startsWith('0') && cleaned.length === 11) {
+    if (currentCode === '+91' && cleaned.startsWith('0') && cleaned.length === 11) {
       cleaned = cleaned.slice(1);
     }
 
-    // 4. Extract digits
     const digits = cleaned.replace(/\D/g, '');
-    const maxLen = this.getSelectedCountryLength();
-    this.newContact.phone = maxLen ? digits.slice(0, maxLen) : digits;
+    const maxLen = this.getSelectedCountryLength(currentCode);
+    this.newContact[field] = maxLen ? digits.slice(0, maxLen) : digits;
   }
 
-  onPhoneInput(event: any): void {
+  onPhoneInput(event: any, field: 'phone' | 'secondary_phone' = 'phone'): void {
     const input = event.target as HTMLInputElement;
-    // Automatically remove all spaces
     let val = (input.value || '').replace(/\s+/g, '');
+    const isSecondary = field === 'secondary_phone';
+    let currentCode = isSecondary ? this.selectedSecondaryCountryCode : this.selectedCountryCode;
 
-    // If pasted or typed with leading +
     if (val.startsWith('+')) {
       for (const cc of this.countryCodes) {
         if (val.startsWith(cc.country_code)) {
-          this.selectedCountryCode = cc.country_code;
-          this.newContact.country_code = cc.country_code;
+          currentCode = cc.country_code;
+          if (isSecondary) {
+            this.selectedSecondaryCountryCode = cc.country_code;
+            this.newContact.secondary_country_code = cc.country_code;
+          } else {
+            this.selectedCountryCode = cc.country_code;
+            this.newContact.country_code = cc.country_code;
+          }
           val = val.slice(cc.country_code.length);
           break;
         }
       }
     }
 
-    // Strip leading 0 for India (+91)
-    if (this.selectedCountryCode === '+91' && val.startsWith('0') && val.length === 11) {
+    if (currentCode === '+91' && val.startsWith('0') && val.length === 11) {
       val = val.slice(1);
     }
 
     const digits = val.replace(/\D/g, '');
-    const maxLen = this.getSelectedCountryLength();
-    this.newContact.phone = maxLen ? digits.slice(0, maxLen) : digits;
-    input.value = this.newContact.phone;
+    const maxLen = this.getSelectedCountryLength(currentCode);
+    this.newContact[field] = maxLen ? digits.slice(0, maxLen) : digits;
+    input.value = this.newContact[field];
   }
 
-  getSelectedCountryLength(): number {
-    const found = this.countryCodes.find(c => c.country_code === this.selectedCountryCode);
+  getSelectedCountryLength(countryCode: string = this.selectedCountryCode): number {
+    const found = this.countryCodes.find(c => c.country_code === countryCode);
     return found?.phone_length || 10;
   }
 

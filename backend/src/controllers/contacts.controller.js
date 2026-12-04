@@ -132,7 +132,10 @@ const getContacts = async (req, res) => {
         params.push(Number(agent));
       }
     }
-    if (channel) { where += ' AND c.channel_preference = ?'; params.push(channel); }
+    if (channel) {
+      where += ` AND (LOWER(TRIM(c.channel_preference)) = LOWER(TRIM(?)) OR EXISTS (SELECT 1 FROM channels ch WHERE ch.id = c.channel_id AND LOWER(TRIM(ch.name)) = LOWER(TRIM(?))))`;
+      params.push(channel, channel);
+    }
     const sLower = (status || '').trim().toLowerCase();
     const isNoFollowUpFilter = sLower === 'status is not follow up' || 
                                sLower === 'not follow up' || 
@@ -149,7 +152,7 @@ const getContacts = async (req, res) => {
       where += ' AND c.status_name = ?';
       params.push(status);
     }
-    if (search) { where += ' AND (c.name LIKE ? OR c.phone LIKE ? OR c.email LIKE ?)'; params.push(`%${search}%`, `%${search}%`, `%${search}%`); }
+    if (search) { where += ' AND (c.name LIKE ? OR c.phone LIKE ? OR c.secondary_phone LIKE ? OR c.email LIKE ?)'; params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`); }
     if (tags) { where += ' AND JSON_CONTAINS(c.tags, ?)'; params.push(JSON.stringify(tags)); }
     if (enquiry_for) {
       where += ` AND (c.enquiry_for_id = ? OR EXISTS (SELECT 1 FROM enquiry_fors ef WHERE ef.id = c.enquiry_for_id AND LOWER(TRIM(ef.name)) = LOWER(TRIM(?))))`;
@@ -297,6 +300,76 @@ const getContact = async (req, res) => {
   }
 };
 
+// Shared phone normalization, validation, and cross-field duplicate lookup helpers
+const normalizeAndValidatePhone = async (conn, rawPhoneInput, rawCountryCode, label = 'Phone number') => {
+  let rawPhone = String(rawPhoneInput).replace(/\s+/g, '').trim();
+  let cCode = rawCountryCode ? String(rawCountryCode).trim() : '+91';
+  if (!cCode.startsWith('+')) cCode = '+' + cCode;
+
+  if (rawPhone.startsWith('+')) {
+    if (rawPhone.startsWith(cCode)) {
+      rawPhone = rawPhone.slice(cCode.length);
+    } else {
+      const dialMatch = rawPhone.match(/^\+(\d{1,4})/);
+      if (dialMatch) {
+        const [matchedRows] = await conn.query('SELECT country_code FROM country_codes WHERE country_code = ? LIMIT 1', ['+' + dialMatch[1]]);
+        if (matchedRows.length > 0) {
+          cCode = '+' + dialMatch[1];
+          rawPhone = rawPhone.slice(cCode.length);
+        }
+      }
+    }
+  }
+
+  if (cCode === '+91' && rawPhone.startsWith('0') && rawPhone.length === 11) {
+    rawPhone = rawPhone.slice(1);
+  }
+
+  const numericPhone = rawPhone.replace(/\D/g, '');
+  if (cCode === '+91') {
+    if (numericPhone.length === 9) {
+      const err = new Error(`${label} contains only 9 digits. A valid 10-digit mobile number is required for India (+91).`);
+      err.statusCode = 400;
+      throw err;
+    }
+    if (numericPhone.length !== 10) {
+      const err = new Error(`${label} must be exactly 10 digits for India (+91). Entered ${numericPhone.length} digits.`);
+      err.statusCode = 400;
+      throw err;
+    }
+  } else if (numericPhone.length < 7 || numericPhone.length > 15) {
+    const err = new Error(`${label} is invalid for country code ${cCode}. Must be between 7 and 15 digits.`);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  return {
+    phone: `${cCode}${numericPhone}`,
+    country_code: cCode,
+    numericPhone,
+    last10: numericPhone.slice(-10)
+  };
+};
+
+const findDuplicateContactByLast10 = async (conn, bizId, last10, excludeContactId = null) => {
+  if (!last10) return null;
+  let dupQuery = `
+    SELECT c.id, u.name as agent_name
+    FROM contacts c
+    LEFT JOIN users u ON c.assigned_to = u.id
+    WHERE c.business_id = ?
+      AND (c.phone LIKE ? OR c.secondary_phone LIKE ?)
+  `;
+  const params = [bizId, `%${last10}`, `%${last10}`];
+  if (excludeContactId !== null && excludeContactId !== undefined) {
+    dupQuery += ' AND c.id != ?';
+    params.push(excludeContactId);
+  }
+  dupQuery += ' LIMIT 1';
+  const [dupRows] = await conn.query(dupQuery, params);
+  return dupRows.length > 0 ? dupRows[0] : null;
+};
+
 const createContact = async (reqOrData, res) => {
   const isHttp = Boolean(res && typeof res.status === 'function');
   const conn = await pool.getConnection();
@@ -309,6 +382,7 @@ const createContact = async (reqOrData, res) => {
       custom_field_values, status, remark, follow_up_date, enquiry_for_id, 
       branch_id, branch_name, department_id, department_name, 
       status_id, status_name, country_code,
+      secondary_phone, secondary_country_code,
       opted_in, opt_in_date, opt_out_date, opt_in_source, has_unread_wa,
       priority, probability_id, loss_reason
     } = data;
@@ -316,103 +390,83 @@ const createContact = async (reqOrData, res) => {
     const bizId = isHttp ? (reqOrData.user?.businessId || 1) : (data.business_id || 1);
     const actingUserId = isHttp ? reqOrData.user?.userId : (assigned_to || data.created_by_user || null);
 
+    let primaryLast10 = null;
     if (phone) {
-      // 1. Remove all spaces automatically
-      phone = String(phone).replace(/\s+/g, '').trim();
-
-      // Normalize country code (default to India +91)
-      country_code = country_code ? String(country_code).trim() : '+91';
-      if (!country_code.startsWith('+')) country_code = '+' + country_code;
-
-      // If user pasted a phone that starts with '+' or dial code, extract country_code if matches
-      if (phone.startsWith('+')) {
-        if (phone.startsWith(country_code)) {
-          phone = phone.slice(country_code.length);
-        } else {
-          const dialMatch = phone.match(/^\+(\d{1,4})/);
-          if (dialMatch) {
-            const [matchedRows] = await conn.query('SELECT country_code FROM country_codes WHERE country_code = ? LIMIT 1', ['+' + dialMatch[1]]);
-            if (matchedRows.length > 0) {
-              country_code = '+' + dialMatch[1];
-              phone = phone.slice(country_code.length);
-            }
-          }
-        }
-      }
-
-      // If India (+91) and starts with '0' trunk prefix (e.g. 09876543210), strip the leading 0
-      if (country_code === '+91' && phone.startsWith('0') && phone.length === 11) {
-        phone = phone.slice(1);
-      }
-
-      const numericPhone = phone.replace(/\D/g, '');
-
-      // Explicit Validation
-      if (country_code === '+91') {
-        if (numericPhone.length === 9) {
-          await conn.rollback();
-          conn.release();
-          if (isHttp) {
-            return res.status(400).json({ 
-              success: false, 
-              message: 'Phone number contains only 9 digits. A valid 10-digit mobile number is required for India (+91).', 
-              data: null 
-            });
-          }
-          throw new Error('Phone number contains only 9 digits. A valid 10-digit mobile number is required for India (+91).');
-        }
-        if (numericPhone.length !== 10) {
-          await conn.rollback();
-          conn.release();
-          if (isHttp) {
-            return res.status(400).json({ 
-              success: false, 
-              message: `Phone number must be exactly 10 digits for India (+91). Entered ${numericPhone.length} digits.`, 
-              data: null 
-            });
-          }
-          throw new Error(`Phone number must be exactly 10 digits for India (+91). Entered ${numericPhone.length} digits.`);
-        }
-      } else {
-        if (numericPhone.length < 7 || numericPhone.length > 15) {
-          await conn.rollback();
-          conn.release();
-          if (isHttp) {
-            return res.status(400).json({ 
-              success: false, 
-              message: `Phone number is invalid for country code ${country_code}. Must be between 7 and 15 digits.`, 
-              data: null 
-            });
-          }
-          throw new Error(`Phone number is invalid for country code ${country_code}. Must be between 7 and 15 digits.`);
-        }
-      }
-
-      phone = `${country_code}${numericPhone}`;
-
-      // Check for duplicate by last 10 digits
-      const last10 = numericPhone.slice(-10);
-      const dupQuery = `
-        SELECT c.id, u.name as agent_name 
-        FROM contacts c 
-        LEFT JOIN users u ON c.assigned_to = u.id 
-        WHERE c.business_id = ? AND c.phone LIKE ? LIMIT 1
-      `;
-      const [dupRows] = await conn.query(dupQuery, [bizId, `%${last10}`]);
-      if (dupRows.length > 0) {
+      try {
+        const normalized = await normalizeAndValidatePhone(conn, phone, country_code, 'Phone number');
+        phone = normalized.phone;
+        country_code = normalized.country_code;
+        primaryLast10 = normalized.last10;
+      } catch (valErr) {
         await conn.rollback();
         conn.release();
-        const agentName = dupRows[0].agent_name || 'Unassigned';
         if (isHttp) {
-          return res.status(409).json({ 
-            success: false, 
-            message: `The contact already exists. Assigned to: ${agentName}`, 
-            data: null 
+          return res.status(valErr.statusCode || 400).json({ success: false, message: valErr.message, data: null });
+        }
+        throw valErr;
+      }
+
+      const dupRow = await findDuplicateContactByLast10(conn, bizId, primaryLast10);
+      if (dupRow) {
+        await conn.rollback();
+        conn.release();
+        const agentName = dupRow.agent_name || 'Unassigned';
+        if (isHttp) {
+          return res.status(409).json({
+            success: false,
+            message: `The contact already exists. Assigned to: ${agentName}`,
+            data: null
           });
         }
-        const [existing] = await pool.query('SELECT * FROM contacts WHERE id = ?', [dupRows[0].id]);
+        const [existing] = await pool.query('SELECT * FROM contacts WHERE id = ?', [dupRow.id]);
         return existing[0];
       }
+    }
+
+    if (secondary_phone !== undefined && secondary_phone !== null && String(secondary_phone).trim() !== '') {
+      let secondaryLast10 = null;
+      try {
+        const normalizedSec = await normalizeAndValidatePhone(conn, secondary_phone, secondary_country_code || '+91', 'Additional phone number');
+        secondary_phone = normalizedSec.phone;
+        secondary_country_code = normalizedSec.country_code;
+        secondaryLast10 = normalizedSec.last10;
+      } catch (valErr) {
+        await conn.rollback();
+        conn.release();
+        if (isHttp) {
+          return res.status(valErr.statusCode || 400).json({ success: false, message: valErr.message, data: null });
+        }
+        throw valErr;
+      }
+
+      if (primaryLast10 && secondaryLast10 === primaryLast10) {
+        await conn.rollback();
+        conn.release();
+        const msg = 'Additional phone number cannot be the same as the primary phone number.';
+        if (isHttp) {
+          return res.status(400).json({ success: false, message: msg, data: null });
+        }
+        throw new Error(msg);
+      }
+
+      const secDupRow = await findDuplicateContactByLast10(conn, bizId, secondaryLast10);
+      if (secDupRow) {
+        await conn.rollback();
+        conn.release();
+        const agentName = secDupRow.agent_name || 'Unassigned';
+        if (isHttp) {
+          return res.status(409).json({
+            success: false,
+            message: `The additional phone number already exists. Assigned to: ${agentName}`,
+            data: null
+          });
+        }
+        const [existing] = await pool.query('SELECT * FROM contacts WHERE id = ?', [secDupRow.id]);
+        return existing[0];
+      }
+    } else {
+      secondary_phone = null;
+      secondary_country_code = secondary_country_code || '+91';
     }
 
     if ((!assigned_to || !branch_id || !department_id) && actingUserId) {
@@ -475,7 +529,7 @@ const createContact = async (reqOrData, res) => {
 
     const [result] = await conn.query(
       `INSERT INTO contacts (
-        business_id, name, phone, country_code, email, tags, 
+        business_id, name, phone, country_code, secondary_phone, secondary_country_code, email, tags, 
         opted_in, opt_in_date, opt_out_date, opt_in_source, channel_preference, has_unread_wa,
         assigned_to, address, student_basic_profile, enquiry_for_id, loss_reason, 
         branch_id, branch_name, department_id, department_name, 
@@ -483,9 +537,9 @@ const createContact = async (reqOrData, res) => {
         current_sale_status, sale_won, sale_won_date, sale_won_by, 
         sale_lost, sale_lost_date, sale_lost_by, 
         created_by_user, user_list, priority, probability_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        bizId, name, phone, country_code || '+91', email || null, JSON.stringify(tags || []),
+        bizId, name, phone, country_code || '+91', secondary_phone || null, secondary_country_code || '+91', email || null, JSON.stringify(tags || []),
         opted_in !== undefined ? (opted_in ? 1 : 0) : 0,
         opt_in_date || null, opt_out_date || null, opt_in_source || 'manual', channel_preference || 'whatsapp', has_unread_wa ? 1 : 0,
         assignTo, address || null, student_basic_profile || null, enquiry_for_id || null, loss_reason || null,
@@ -610,83 +664,83 @@ const updateContact = async (req, res) => {
     }
 
     // Phone validation and duplicate check
+    let primaryLast10ForUpdate = oldContact.phone ? String(oldContact.phone).replace(/\D/g, '').slice(-10) : null;
     if (updateFields.phone) {
-      let rawPhone = String(updateFields.phone).replace(/\s+/g, '').trim();
-      let cCode = updateFields.country_code ? String(updateFields.country_code).trim() : (oldContact.country_code || '+91');
-      if (!cCode.startsWith('+')) cCode = '+' + cCode;
-
-      if (rawPhone.startsWith('+')) {
-        if (rawPhone.startsWith(cCode)) {
-          rawPhone = rawPhone.slice(cCode.length);
-        } else {
-          const dialMatch = rawPhone.match(/^\+(\d{1,4})/);
-          if (dialMatch) {
-            const [matchedRows] = await conn.query('SELECT country_code FROM country_codes WHERE country_code = ? LIMIT 1', ['+' + dialMatch[1]]);
-            if (matchedRows.length > 0) {
-              cCode = '+' + dialMatch[1];
-              rawPhone = rawPhone.slice(cCode.length);
-            }
-          }
-        }
-      }
-
-      if (cCode === '+91' && rawPhone.startsWith('0') && rawPhone.length === 11) {
-        rawPhone = rawPhone.slice(1);
-      }
-
-      const numericPhone = rawPhone.replace(/\D/g, '');
-
-      if (cCode === '+91') {
-        if (numericPhone.length === 9) {
-          await conn.rollback();
-          conn.release();
-          return res.status(400).json({ 
-            success: false, 
-            message: 'Phone number contains only 9 digits. A valid 10-digit mobile number is required for India (+91).', 
-            data: null 
-          });
-        }
-        if (numericPhone.length !== 10) {
-          await conn.rollback();
-          conn.release();
-          return res.status(400).json({ 
-            success: false, 
-            message: `Phone number must be exactly 10 digits for India (+91). Entered ${numericPhone.length} digits.`, 
-            data: null 
-          });
-        }
-      } else {
-        if (numericPhone.length < 7 || numericPhone.length > 15) {
-          await conn.rollback();
-          conn.release();
-          return res.status(400).json({ 
-            success: false, 
-            message: `Phone number is invalid for country code ${cCode}. Must be between 7 and 15 digits.`, 
-            data: null 
-          });
-        }
-      }
-
-      updateFields.phone = `${cCode}${numericPhone}`;
-      updateFields.country_code = cCode;
-
-      const last10 = numericPhone.slice(-10);
-      const dupQuery = `
-        SELECT c.id, u.name as agent_name 
-        FROM contacts c 
-        LEFT JOIN users u ON c.assigned_to = u.id 
-        WHERE c.business_id = ? AND c.phone LIKE ? AND c.id != ? LIMIT 1
-      `;
-      const [dupRows] = await conn.query(dupQuery, [bizId, `%${last10}`, contactId]);
-      if (dupRows.length > 0) {
+      try {
+        const normalized = await normalizeAndValidatePhone(
+          conn,
+          updateFields.phone,
+          updateFields.country_code || oldContact.country_code || '+91',
+          'Phone number'
+        );
+        updateFields.phone = normalized.phone;
+        updateFields.country_code = normalized.country_code;
+        primaryLast10ForUpdate = normalized.last10;
+      } catch (valErr) {
         await conn.rollback();
         conn.release();
-        const agentName = dupRows[0].agent_name || 'Unassigned';
-        return res.status(409).json({ 
-          success: false, 
-          message: `The contact already exists. Assigned to: ${agentName}`, 
-          data: null 
+        return res.status(valErr.statusCode || 400).json({ success: false, message: valErr.message, data: null });
+      }
+
+      const dupRow = await findDuplicateContactByLast10(conn, bizId, primaryLast10ForUpdate, contactId);
+      if (dupRow) {
+        await conn.rollback();
+        conn.release();
+        const agentName = dupRow.agent_name || 'Unassigned';
+        return res.status(409).json({
+          success: false,
+          message: `The contact already exists. Assigned to: ${agentName}`,
+          data: null
         });
+      }
+    }
+
+    // Secondary / additional phone validation and cross-field duplicate check
+    if (updateFields.secondary_phone !== undefined) {
+      if (updateFields.secondary_phone === null || String(updateFields.secondary_phone).trim() === '') {
+        updateFields.secondary_phone = null;
+        if (updateFields.secondary_country_code === undefined) {
+          updateFields.secondary_country_code = oldContact.secondary_country_code || '+91';
+        }
+      } else {
+        let secLast10 = null;
+        try {
+          const normalizedSec = await normalizeAndValidatePhone(
+            conn,
+            updateFields.secondary_phone,
+            updateFields.secondary_country_code || oldContact.secondary_country_code || '+91',
+            'Additional phone number'
+          );
+          updateFields.secondary_phone = normalizedSec.phone;
+          updateFields.secondary_country_code = normalizedSec.country_code;
+          secLast10 = normalizedSec.last10;
+        } catch (valErr) {
+          await conn.rollback();
+          conn.release();
+          return res.status(valErr.statusCode || 400).json({ success: false, message: valErr.message, data: null });
+        }
+
+        if (primaryLast10ForUpdate && secLast10 === primaryLast10ForUpdate) {
+          await conn.rollback();
+          conn.release();
+          return res.status(400).json({
+            success: false,
+            message: 'Additional phone number cannot be the same as the primary phone number.',
+            data: null
+          });
+        }
+
+        const secDupRow = await findDuplicateContactByLast10(conn, bizId, secLast10, contactId);
+        if (secDupRow) {
+          await conn.rollback();
+          conn.release();
+          const agentName = secDupRow.agent_name || 'Unassigned';
+          return res.status(409).json({
+            success: false,
+            message: `The additional phone number already exists. Assigned to: ${agentName}`,
+            data: null
+          });
+        }
       }
     }
     // Format follow_up_date if provided; convert empty string to null
@@ -706,7 +760,7 @@ const updateContact = async (req, res) => {
       // If is_follow_up is not explicitly provided:
       // Lead detail edits (name, phone, email, address, enquiry_for_id, channel_preference, tags, custom fields) MUST NOT log to follow_ups
       const isLeadDetailEdit = Boolean(
-        updateFields.name || updateFields.phone || updateFields.email || 
+        updateFields.name || updateFields.phone || updateFields.secondary_phone !== undefined || updateFields.email || 
         updateFields.address || updateFields.student_basic_profile || updateFields.channel_preference || 
         updateFields.enquiry_for_id || custom_field_values
       );
@@ -764,7 +818,7 @@ const updateContact = async (req, res) => {
     let updates = [];
     let params = [];
 
-    const allowedFields = ['name', 'phone', 'email', 'tags', 'channel_preference', 'address', 'student_basic_profile', 'follow_up_date', 'enquiry_for_id', 'branch_id', 'branch_name', 'department_id', 'department_name', 'status_id', 'status_name', 'sale_won', 'sale_lost', 'loss_reason'];
+    const allowedFields = ['name', 'phone', 'country_code', 'secondary_phone', 'secondary_country_code', 'email', 'tags', 'channel_preference', 'address', 'student_basic_profile', 'follow_up_date', 'enquiry_for_id', 'branch_id', 'branch_name', 'department_id', 'department_name', 'status_id', 'status_name', 'sale_won', 'sale_lost', 'loss_reason'];
     
     for (const key of allowedFields) {
       if (updateFields[key] !== undefined) {
@@ -1554,6 +1608,24 @@ const createSkipTracker = () => {
   return { counts, labels, record, getSummaryMessages, getSummaryCounts };
 };
 
+const SECONDARY_PHONE_EXCEL_COLS = [
+  'Additional Number', 'Additional Phone', 'Additional Mobile', 'Additional Phone Number',
+  'Secondary Phone', 'Secondary Number', 'Secondary Mobile', 'Secondary Phone Number',
+  'Alternate Number', 'Alternate Phone', 'Alternate Mobile', 'Alt Phone', 'Alt Number',
+  'Phone 2', 'Mobile 2', 'Number 2'
+];
+
+const normalizeExcelSecondaryPhone = (rawSec) => {
+  if (!rawSec) return { phone: null, last10: null, valid: true };
+  let cleaned = String(rawSec).replace(/\D/g, '');
+  if (!cleaned) return { phone: null, last10: null, valid: true };
+  if (cleaned.length === 10) cleaned = '91' + cleaned;
+  if (cleaned.length !== 12) {
+    return { phone: cleaned, last10: null, valid: false };
+  }
+  return { phone: cleaned, last10: cleaned.slice(-10), valid: true };
+};
+
 // ── Legacy row-by-row import into contacts only ─────────────────
 const processLegacyImportContacts = async (conn, req, res, leads, statusAndAssignment) => {
   const bizId  = req.user.businessId;
@@ -1641,6 +1713,7 @@ const processLegacyImportContacts = async (conn, req, res, leads, statusAndAssig
     try {
       const name    = getCol(row, ['Name', 'Full Name', 'Customer Name', 'Student Name', 'Client Name', 'Lead Name', 'Contact Name', 'Person Name', 'Applicant Name', 'Candidate Name']);
       let   phone   = getCol(row, ['Phone', 'Mobile', 'Phone Number', 'Mobile Number', 'Mobile No', 'Phone No', 'Contact Number', 'Contact No', 'Whatsapp', 'WhatsApp No', 'Cell', 'Tel', 'Telephone', 'Number', 'Contact']);
+      const rawSecPhone = getCol(row, SECONDARY_PHONE_EXCEL_COLS);
       let   email   = getCol(row, ['Email', 'Email Address', 'Mail', 'E-Mail', 'Email Id', 'Email ID']) || null;
       const tags    = getCol(row, ['Tags', 'Tag', 'Labels', 'Category', 'Course', 'Program']);
       const address = getCol(row, ['Address', 'Location', 'City', 'Place', 'Area']) || null;
@@ -1693,12 +1766,43 @@ const processLegacyImportContacts = async (conn, req, res, leads, statusAndAssig
         continue;
       }
       const last10 = phone.slice(-10);
-      const [dupRows] = await conn.query('SELECT id FROM contacts WHERE business_id = ? AND phone LIKE ? LIMIT 1', [bizId, '%' + last10]);
+      const secNorm = normalizeExcelSecondaryPhone(rawSecPhone);
+      if (!secNorm.valid) {
+        skipped++;
+        skipTracker.record('phone_invalid');
+        errors.push(`Skipped "${name || phone}": additional phone invalid (got ${secNorm.phone.length} digits: ${secNorm.phone})`);
+        continue;
+      }
+      const secondaryPhone = secNorm.phone;
+      const secondaryLast10 = secNorm.last10;
+      if (secondaryLast10 && secondaryLast10 === last10) {
+        skipped++;
+        skipTracker.record('phone_duplicate_in_file');
+        errors.push(`Skipped "${name || phone}": additional phone matches primary phone (${phone})`);
+        continue;
+      }
+
+      const [dupRows] = await conn.query(
+        'SELECT id FROM contacts WHERE business_id = ? AND (phone LIKE ? OR secondary_phone LIKE ?) LIMIT 1',
+        [bizId, '%' + last10, '%' + last10]
+      );
       if (dupRows.length > 0) {
         skipped++;
         skipTracker.record('phone_exists');
         errors.push('Skipped "' + name + '": phone ' + phone + ' already exists');
         continue;
+      }
+      if (secondaryLast10) {
+        const [secDupRows] = await conn.query(
+          'SELECT id FROM contacts WHERE business_id = ? AND (phone LIKE ? OR secondary_phone LIKE ?) LIMIT 1',
+          [bizId, '%' + secondaryLast10, '%' + secondaryLast10]
+        );
+        if (secDupRows.length > 0) {
+          skipped++;
+          skipTracker.record('phone_exists');
+          errors.push('Skipped "' + name + '": additional phone ' + secondaryPhone + ' already exists');
+          continue;
+        }
       }
 
       // Check status: skip entire row if a new/unrecognized status is found
@@ -1756,8 +1860,8 @@ const processLegacyImportContacts = async (conn, req, res, leads, statusAndAssig
       }
 
       const [result] = await conn.query(
-        'INSERT INTO contacts (business_id, name, phone, email, tags, channel_id, channel_preference, assigned_to, address, follow_up_date, follow_up, branch_id, branch_name, department_id, department_name, status_id, status_name, current_sale_status, sale_won, sale_won_date, sale_won_by, sale_lost, sale_lost_date, sale_lost_by, created_by_user, user_list, loss_reason, opt_in_source, enquiry_for_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-        [bizId, name || null, phone || null, email, JSON.stringify(tagsArray), rowChannelId, rowResolvedChannel, assignedTo, address, formattedFollowUpDate, formattedFollowUpDate ? 1 : 0, branchId, branchName, departmentId, departmentName, rowStatusId, rowStatusName, row_current_sale_status, row_sale_won, row_sale_won_date, row_sale_won_by, row_sale_lost, row_sale_lost_date, row_sale_lost_by, userId, JSON.stringify(userList), loss_reason || null, 'import', rowEnquiryForId || null]
+        'INSERT INTO contacts (business_id, name, phone, secondary_phone, secondary_country_code, email, tags, channel_id, channel_preference, assigned_to, address, follow_up_date, follow_up, branch_id, branch_name, department_id, department_name, status_id, status_name, current_sale_status, sale_won, sale_won_date, sale_won_by, sale_lost, sale_lost_date, sale_lost_by, created_by_user, user_list, loss_reason, opt_in_source, enquiry_for_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        [bizId, name || null, phone || null, secondaryPhone || null, '+91', email, JSON.stringify(tagsArray), rowChannelId, rowResolvedChannel, assignedTo, address, formattedFollowUpDate, formattedFollowUpDate ? 1 : 0, branchId, branchName, departmentId, departmentName, rowStatusId, rowStatusName, row_current_sale_status, row_sale_won, row_sale_won_date, row_sale_won_by, row_sale_lost, row_sale_lost_date, row_sale_lost_by, userId, JSON.stringify(userList), loss_reason || null, 'import', rowEnquiryForId || null]
       );
       const contactId = result.insertId;
 
@@ -1838,12 +1942,14 @@ const processBulkImportContacts = async (conn, req, res, leads, statusAndAssignm
   // 1. Pre-fetch metadata in parallel
   const [
     [enquiryRows],
+    [channelRows],
     [branchRows],
     [deptRows],
     [userRows],
     [statusRows]
   ] = await Promise.all([
-    conn.query('SELECT id, name, is_mail FROM enquiry_fors WHERE business_id = ?', [bizId]),
+    conn.query('SELECT id, name FROM enquiry_fors WHERE business_id = ?', [bizId]),
+    conn.query('SELECT id, name, is_mail FROM channels WHERE business_id = ? OR business_id IS NULL', [bizId]),
     conn.query('SELECT id, name FROM branches'),
     conn.query('SELECT id, branch_id, name FROM departments'),
     conn.query('SELECT id, name, branch_id, department_id FROM users WHERE business_id = ?', [bizId]),
@@ -1856,6 +1962,16 @@ const processBulkImportContacts = async (conn, req, res, leads, statusAndAssignm
     enquiryMap.set(String(ef.id), ef);
     enquiryMap.set(ef.name.toLowerCase().trim(), ef);
   }
+
+  const channelMetaMap = new Map();
+  for (const ch of channelRows) {
+    channelMetaMap.set(String(ch.id), ch);
+    channelMetaMap.set(ch.name.toLowerCase().trim(), ch);
+  }
+  const globalChannelObj = globalSelectedChannel
+    ? (channelMetaMap.get(globalSelectedChannel.toLowerCase().trim()) || null)
+    : null;
+  const isGlobalMailMode = Boolean(globalChannelObj && (globalChannelObj.is_mail == 1 || globalChannelObj.is_mail === true));
 
   const branchMap = new Map();
   for (const b of branchRows) {
@@ -1934,11 +2050,19 @@ const processBulkImportContacts = async (conn, req, res, leads, statusAndAssignm
 
     const name = getCol(row, ['Name', 'Full Name', 'Customer Name', 'Student Name', 'Client Name', 'Lead Name', 'Contact Name', 'Person Name', 'Applicant Name', 'Candidate Name']);
     let phone = getCol(row, ['Phone', 'Mobile', 'Phone Number', 'Mobile Number', 'Mobile No', 'Phone No', 'Contact Number', 'Contact No', 'Whatsapp', 'WhatsApp No', 'Cell', 'Tel', 'Telephone', 'Number', 'Contact']);
+    const rawSecPhone = getCol(row, SECONDARY_PHONE_EXCEL_COLS);
     let email = getCol(row, ['Email', 'Email Address', 'Mail', 'E-Mail', 'Email Id', 'Email ID']) || null;
     const tags = getCol(row, ['Tags', 'Tag', 'Labels', 'Category', 'Course', 'Program']);
     const address = getCol(row, ['Address', 'Location', 'City', 'Place', 'Area']) || null;
 
-    // Resolve Enquiry Form FIRST so we know whether mail-only mode (relaxed validations) applies
+    // Resolve Source / Channel Preference FIRST so we know whether mail-only mode (relaxed validations) applies
+    // When user selects a Bulk Mail source in UI, use it for all imported rows so they filter under that source in Students Data
+    const rowSource = getCol(row, ['Source', 'Lead Source', 'Channel', 'Channel Preference', 'Origin', 'Medium']);
+    const finalSource = (isGlobalMailMode ? globalSelectedChannel : (rowSource || globalSelectedChannel || 'whatsapp')).trim().slice(0, 100);
+    const channelObj = channelMetaMap.get(finalSource.toLowerCase().trim()) || null;
+    const isMailMode = isGlobalMailMode || Boolean(channelObj && (channelObj.is_mail == 1 || channelObj.is_mail === true));
+
+    // Resolve Enquiry Form
     const rowEnquiry = getCol(row, ['Inquiry Form', 'Inquiry Form Name', 'Enquiry Form', 'Enquiry Form Name', 'Inquiry For', 'Enquiry For', 'Inquiry', 'Enquiry', 'Course', 'Program']);
     let efObj = globalEnquiryForObj;
     if (rowEnquiry && enquiryMap.has(rowEnquiry.toLowerCase().trim())) {
@@ -1946,7 +2070,6 @@ const processBulkImportContacts = async (conn, req, res, leads, statusAndAssignm
     }
     const enquiryForId = efObj ? efObj.id : null;
     const enquiryForName = efObj ? efObj.name : (rowEnquiry || null);
-    const isMailMode = Boolean(efObj && (efObj.is_mail == 1 || efObj.is_mail === true));
 
     if (isMailMode ? (!name && !phone && !email) : (!name && !phone)) {
       skipped++;
@@ -2009,9 +2132,32 @@ const processBulkImportContacts = async (conn, req, res, leads, statusAndAssignm
       seenPhoneLast10InFile.add(last10);
     }
 
-    // Resolve Source / Channel Preference (Priority: Excel -> UI selection -> 'whatsapp')
-    const rowSource = getCol(row, ['Source', 'Lead Source', 'Channel', 'Channel Preference', 'Origin', 'Medium']);
-    const finalSource = (rowSource || globalSelectedChannel || 'whatsapp').trim().slice(0, 100);
+    const secNorm = normalizeExcelSecondaryPhone(rawSecPhone);
+    if (!secNorm.valid) {
+      skipped++;
+      skipTracker.record('phone_invalid');
+      errors.push(`Skipped "${name || phone}": additional phone invalid (got ${secNorm.phone.length} digits: ${secNorm.phone})`);
+      continue;
+    }
+    const secondaryPhone = secNorm.phone;
+    const secondaryLast10 = secNorm.last10;
+    if (secondaryLast10) {
+      if (last10 && secondaryLast10 === last10) {
+        skipped++;
+        skipTracker.record('phone_duplicate_in_file');
+        errors.push(`Skipped "${name || phone}": additional phone matches primary phone (${phone})`);
+        continue;
+      }
+      if (seenPhoneLast10InFile.has(secondaryLast10)) {
+        skipped++;
+        skipTracker.record('phone_duplicate_in_file');
+        errors.push(`Skipped "${name || phone}": duplicate additional phone in Excel file (${secondaryPhone})`);
+        continue;
+      }
+      seenPhoneLast10InFile.add(secondaryLast10);
+    }
+
+    // Source / Channel Preference already resolved above
 
     // Resolve Branch (Priority: Excel -> UI selection -> null)
     const rowBranch = getCol(row, ['Branch', 'Branch Name', 'Location Branch']);
@@ -2114,6 +2260,9 @@ const processBulkImportContacts = async (conn, req, res, leads, statusAndAssignm
       phone,
       country_code: '+91',
       last10,
+      secondary_phone: secondaryPhone,
+      secondary_country_code: '+91',
+      secondaryLast10,
       email,
       address,
       tags: tagsArray,
@@ -2152,18 +2301,29 @@ const processBulkImportContacts = async (conn, req, res, leads, statusAndAssignm
   // 3. Batch duplicate check against database in one or chunked queries (skipped for mail-only enquiry rows)
   const readyToInsertRows = [];
   if (candidateRows.length > 0) {
-    const candidateSuffixes = candidateRows.filter(r => !r.is_mail_mode && r.last10).map(r => r.last10);
+    const suffixSet = new Set();
+    for (const r of candidateRows) {
+      if (!r.is_mail_mode && r.last10) suffixSet.add(r.last10);
+      if (r.secondaryLast10) suffixSet.add(r.secondaryLast10);
+    }
+    const candidateSuffixes = Array.from(suffixSet);
     const chunkSize = 2000;
     const existingPhoneSuffixes = new Set();
     for (let i = 0; i < candidateSuffixes.length; i += chunkSize) {
       const slice = candidateSuffixes.slice(i, i + chunkSize);
       const [dupRows] = await conn.query(
-        'SELECT phone FROM contacts WHERE business_id = ? AND RIGHT(phone, 10) IN (?)',
-        [bizId, slice]
+        'SELECT phone, secondary_phone FROM contacts WHERE business_id = ? AND (RIGHT(phone, 10) IN (?) OR RIGHT(secondary_phone, 10) IN (?))',
+        [bizId, slice, slice]
       );
       for (const d of dupRows) {
-        const p10 = String(d.phone).replace(/\D/g, '').slice(-10);
-        if (p10) existingPhoneSuffixes.add(p10);
+        if (d.phone) {
+          const p10 = String(d.phone).replace(/\D/g, '').slice(-10);
+          if (p10) existingPhoneSuffixes.add(p10);
+        }
+        if (d.secondary_phone) {
+          const s10 = String(d.secondary_phone).replace(/\D/g, '').slice(-10);
+          if (s10) existingPhoneSuffixes.add(s10);
+        }
       }
     }
 
@@ -2172,6 +2332,10 @@ const processBulkImportContacts = async (conn, req, res, leads, statusAndAssignm
         skipped++;
         skipTracker.record('phone_exists');
         errors.push(`Skipped "${r.name || r.phone}": phone ${r.phone} already exists`);
+      } else if (r.secondaryLast10 && existingPhoneSuffixes.has(r.secondaryLast10)) {
+        skipped++;
+        skipTracker.record('phone_exists');
+        errors.push(`Skipped "${r.name || r.phone}": additional phone ${r.secondary_phone} already exists`);
       } else {
         readyToInsertRows.push(r);
       }
@@ -2245,6 +2409,8 @@ const processBulkImportContacts = async (conn, req, res, leads, statusAndAssignm
       r.name,
       r.phone,
       r.country_code,
+      r.secondary_phone || null,
+      r.secondary_country_code || '+91',
       r.email,
       r.tagsJson,
       r.channel_id,
@@ -2276,7 +2442,7 @@ const processBulkImportContacts = async (conn, req, res, leads, statusAndAssignm
 
     const [contactInsertResult] = await conn.query(
       `INSERT INTO contacts (
-        business_id, name, phone, country_code, email, tags,
+        business_id, name, phone, country_code, secondary_phone, secondary_country_code, email, tags,
         channel_id, channel_preference, assigned_to, address, follow_up_date, follow_up,
         branch_id, branch_name, department_id, department_name,
         status_id, status_name, current_sale_status,
@@ -3404,6 +3570,9 @@ const checkPhoneExists = async (req, res) => {
           name: contact.name,
           phone: contact.phone,
           country_code: contact.country_code,
+          secondary_phone: contact.secondary_phone || null,
+          secondary_country_code: contact.secondary_country_code || '+91',
+          matched_field: contact.matched_field || 'primary',
           status_name: contact.status_name,
           assigned_agent: contact.assigned_agent,
           created_at: contact.created_at

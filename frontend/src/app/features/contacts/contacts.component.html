@@ -789,9 +789,12 @@
                 <span class="tag-pill lead-pill" *ngIf="!selectedContact.tags || selectedContact.tags.length === 0">Lead</span>
               </div>
             </div>
-            <div class="header-meta-chips" *ngIf="selectedContact.phone || selectedContact.email">
+            <div class="header-meta-chips" *ngIf="selectedContact.phone || selectedContact.secondary_phone || selectedContact.email">
               <span class="meta-chip" *ngIf="selectedContact.phone">
                 <i class="bi bi-telephone-fill"></i> {{ selectedContact.phone }}
+              </span>
+              <span class="meta-chip" *ngIf="selectedContact.secondary_phone">
+                <i class="bi bi-telephone-plus-fill"></i> {{ selectedContact.secondary_phone }}
               </span>
               <span class="meta-chip" *ngIf="selectedContact.email">
                 <i class="bi bi-envelope-fill"></i> {{ selectedContact.email }}
@@ -904,6 +907,10 @@
                   <div class="detail-item">
                     <label>Phone</label>
                     <span>{{ selectedContact.phone || '-' }}</span>
+                  </div>
+                  <div class="detail-item">
+                    <label>Additional Phone</label>
+                    <span>{{ selectedContact.secondary_phone || '-' }}</span>
                   </div>
                   <div class="detail-item">
                     <label>Email</label>
@@ -1651,6 +1658,30 @@
                      [placeholder]="selectedCountryCode === '+91' ? 'Enter 10-digit phone number' : 'Enter phone number'">
             </div>
             <div *ngIf="newContact.phone && newContact.phone.length === 9 && selectedCountryCode === '+91'" class="phone-error-hint">
+              <i class="bi bi-exclamation-circle-fill me-1"></i> 9 digits entered &mdash; 10 digits required for India (+91)
+            </div>
+          </div>
+
+          <div class="field-row">
+            <label>Additional Number <span style="font-weight:400;color:#94a3b8;text-transform:none;letter-spacing:0;">(optional)</span></label>
+            <div class="phone-input-group">
+              <select class="form-select country-code-select"
+                      [(ngModel)]="selectedSecondaryCountryCode"
+                      (change)="newContact.secondary_country_code = selectedSecondaryCountryCode"
+                      title="Select Country Code">
+                <option *ngFor="let c of countryCodes" [value]="c.country_code">
+                  {{ c.flag_emoji }} {{ c.country_code }} ({{ c.country_name }})
+                </option>
+              </select>
+              <input type="tel"
+                     class="form-control premium-input phone-number-input"
+                     [(ngModel)]="newContact.secondary_phone"
+                     (keypress)="allowOnlyDigits($event)"
+                     (input)="onPhoneInput($event, 'secondary_phone')"
+                     (paste)="onPhonePaste($event, 'secondary_phone')"
+                     [placeholder]="selectedSecondaryCountryCode === '+91' ? 'Enter 10-digit additional number' : 'Enter additional number'">
+            </div>
+            <div *ngIf="newContact.secondary_phone && newContact.secondary_phone.length === 9 && selectedSecondaryCountryCode === '+91'" class="phone-error-hint">
               <i class="bi bi-exclamation-circle-fill me-1"></i> 9 digits entered &mdash; 10 digits required for India (+91)
             </div>
           </div>

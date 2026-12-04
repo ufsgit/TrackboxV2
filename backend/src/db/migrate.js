@@ -666,14 +666,18 @@ async function runMigrations() {
     id INT AUTO_INCREMENT PRIMARY KEY,
     business_id INT NOT NULL,
     name VARCHAR(100) NOT NULL,
-    is_mail TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (business_id) REFERENCES businesses(id) ON DELETE CASCADE
   )`);
 
+  // Move is_mail flag from enquiry_fors to channels
   const [enqMailCol] = await pool.query("SHOW COLUMNS FROM enquiry_fors LIKE 'is_mail'");
-  if (enqMailCol.length === 0) {
-    await pool.query("ALTER TABLE enquiry_fors ADD COLUMN is_mail TINYINT(1) NOT NULL DEFAULT 0 AFTER name");
+  if (enqMailCol.length > 0) {
+    await pool.query("ALTER TABLE enquiry_fors DROP COLUMN is_mail");
+  }
+  const [chanMailCol] = await pool.query("SHOW COLUMNS FROM channels LIKE 'is_mail'");
+  if (chanMailCol.length === 0) {
+    await pool.query("ALTER TABLE channels ADD COLUMN is_mail TINYINT(1) NOT NULL DEFAULT 0 AFTER name");
   }
 
   // Add enquiry_for_id to contacts if it doesn't exist

@@ -76,9 +76,10 @@ export class ExcelImportComponent implements OnInit {
     return found ? (found.name || '') : '';
   }
 
-  isMailOnlyEnquirySelected(): boolean {
-    if (!this.newContact.enquiry_for_id) return false;
-    const found = this.enquiryFors.find(e => String(e.id) === String(this.newContact.enquiry_for_id));
+  isMailOnlySourceSelected(): boolean {
+    if (!this.newContact.channel_preference) return false;
+    const target = String(this.newContact.channel_preference).toLowerCase().trim();
+    const found = this.channels.find(ch => ch.name?.toLowerCase().trim() === target);
     return !!(found && (found.is_mail == 1 || found.is_mail === true));
   }
 
@@ -294,7 +295,7 @@ export class ExcelImportComponent implements OnInit {
       return;
     }
 
-    const isMailOnly = this.isMailOnlyEnquirySelected();
+    const isMailOnly = this.isMailOnlySourceSelected();
 
     if (!isMailOnly && !this.newContact.status && !this.hasStatusInExcel()) {
       Swal.fire('Error', 'Please select a default status, or ensure your Excel sheet has a Status column.', 'error');
@@ -379,7 +380,7 @@ export class ExcelImportComponent implements OnInit {
               confirmButtonText: 'Understood, Go to Leads',
               confirmButtonColor: '#6366f1'
             }).then(() => {
-              this.router.navigate([this.isMailOnlyEnquirySelected() ? '/email-leads' : '/contacts']);
+              this.router.navigate([this.isMailOnlySourceSelected() ? '/email-leads' : '/contacts']);
             });
 
           } else {
@@ -408,7 +409,7 @@ export class ExcelImportComponent implements OnInit {
               icon: d.skipped > 0 ? 'warning' : 'success',
               width: '520px'
             }).then(() => {
-              this.router.navigate([this.isMailOnlyEnquirySelected() ? '/email-leads' : '/contacts']);
+              this.router.navigate([this.isMailOnlySourceSelected() ? '/email-leads' : '/contacts']);
             });
           }
         } else {
